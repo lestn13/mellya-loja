@@ -1,0 +1,1444 @@
+import { supabase } from "./supabase.js";
+
+// ==========================================
+// UTILIDADES
+// ==========================================
+const $ = (selector, root = document) => root.querySelector(selector);
+
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value === false || value == null) continue;
+
+    if (key === "class") el.className = value;
+    else if (key === "text") el.textContent = value;
+    else if (key.startsWith("on")) el.addEventListener(key.slice(2), value);
+    else if (value === true) el.setAttribute(key, "");
+    else el.setAttribute(key, value);
+  }
+
+  kids.flat().forEach(kid => {
+    if (kid != null && kid !== false) el.append(kid);
+  });
+
+  return el;
+}
+
+const money = (value) =>
+  Number(value || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+const dateBR = (value) =>
+  new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+
+function heading(title, description) {
+  return h(
+    "div",
+    { class: "section-heading" },
+    h("div", {}, h("h2", { text: title }), h("p", { text: description }))
+  );
+}
+
+function toast(message, ok = true) {
+  const box = h("div", { class: `ad-toast ${ok ? "ok" : "bad"}`, text: message });
+
+  document.body.appendChild(box);
+
+  setTimeout(() => box.remove(), 3600);
+}
+
+function whatsappFor(phone, text = "") {
+  let number = String(phone || "").replace(/\D/g, "");
+
+  if (!number) return null;
+  if (number.length <= 11) number = "55" + number;
+
+  return `https://wa.me/${number}${text ? "?text=" + encodeURIComponent(text) : ""}`;
+}
+
+function sqlError() {
+  return h("div", { class: "ad-card ad-error" },
+    h("strong", { text: "Não foi possível carregar esta área." }),
+    h("p", { text: "Confira se você rodou o arquivo SQL no Supabase e se está logada no painel." })
+  );
+}
+
+// ==========================================
+// ESTILOS
+// ==========================================
+const style = document.createElement("style");
+
+style.textContent = `
+.ad-card {
+  background: #fff;
+  border: 1px solid var(--line, #EEE7E1);
+  border-radius: 10px;
+  padding: 22px;
+}
+
+.ad-card h3 {
+  font-family: "Cormorant Garamond", serif;
+  font-size: 23px;
+  font-weight: 500;
+  color: var(--wine, #350C0D);
+  margin-bottom: 6px;
+}
+
+.ad-help {
+  color: var(--muted, #8B7C79);
+  font-size: 11px;
+  line-height: 1.6;
+  margin-bottom: 14px;
+}
+
+.ad-error { border-color: #E9C5C5; background: #FFF8F8; }
+.ad-error p { margin-top: 6px; font-size: 12px; color: #7A5555; }
+
+.ad-stack { display: grid; gap: 16px; }
+
+.ad-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px 18px;
+  margin-top: 14px;
+}
+
+.ad-field { display: block; }
+.ad-field.wide { grid-column: 1 / -1; }
+
+.ad-field > span {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: #655653;
+  margin-bottom: 6px;
+}
+
+.ad-field small {
+  display: block;
+  margin-top: 5px;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--muted, #8B7C79);
+}
+
+.ad-field input[type="text"],
+.ad-field input[type="number"],
+.ad-field input[type="date"],
+.ad-field input[type="email"],
+.ad-field textarea,
+.ad-field select,
+.ad-input {
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid #E5DCD4;
+  border-radius: 6px;
+  background: #FFFEFD;
+  color: #332526;
+  font-family: Montserrat, sans-serif;
+  font-size: 12px;
+  outline: none;
+}
+
+.ad-field input:focus,
+.ad-field textarea:focus,
+.ad-field select:focus,
+.ad-input:focus { border-color: #C6A15B; }
+
+.ad-color {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #E5DCD4;
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+
+.ad-color input[type="color"] {
+  width: 34px;
+  height: 30px;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.ad-color code { font-size: 11px; color: #8B7C79; }
+
+.ad-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  padding-top: 24px;
+}
+
+.ad-check input { width: 18px; height: 18px; }
+
+.ad-img-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ad-img-preview {
+  width: 84px;
+  height: 84px;
+  object-fit: cover;
+  border: 1px solid #E5DCD4;
+  border-radius: 6px;
+  background: #F4EEE5;
+}
+
+.ad-btn {
+  border: 0;
+  border-radius: 6px;
+  padding: 11px 18px;
+  font-size: 11px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ad-btn-primary { background: #350C0D; color: #fff; }
+.ad-btn-primary:disabled { opacity: .55; cursor: not-allowed; }
+.ad-btn-ghost { background: #F4EEE5; color: #350C0D; }
+.ad-btn-danger { background: #F8E8E8; color: #A52A2A; }
+.ad-btn-small { padding: 7px 12px; font-size: 10px; }
+
+.ad-savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  padding: 14px 0;
+  background: linear-gradient(to top, #FAF8F5 70%, transparent);
+}
+
+.ad-toolbar {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.ad-toolbar .ad-input { max-width: 260px; }
+
+.ad-inline { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.ad-inline .ad-input { flex: 1; min-width: 200px; }
+
+.ad-row {
+  display: grid;
+  grid-template-columns: 1fr 90px auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid #F3ECE6;
+}
+
+.ad-row:last-child { border-bottom: 0; }
+.ad-row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ad-row small { color: var(--muted, #8B7C79); font-size: 10px; display: block; margin-top: 3px; }
+
+.ad-row-cupom { grid-template-columns: 1fr auto auto; }
+
+.ad-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 10px;
+  background: #F4EEE5;
+  color: #350C0D;
+}
+
+.ad-badge.aguardando_pagamento { background: #FBF0D9; color: #8A6410; }
+.ad-badge.pago, .ad-badge.preparando { background: #E4F1E6; color: #2F6B40; }
+.ad-badge.enviado { background: #E3ECF7; color: #2D5B8F; }
+.ad-badge.entregue { background: #EAE4F4; color: #5A3E8F; }
+.ad-badge.cancelado { background: #F8E8E8; color: #A52A2A; }
+
+.ad-order {
+  background: #fff;
+  border: 1px solid var(--line, #EEE7E1);
+  border-radius: 10px;
+}
+
+.ad-order summary {
+  list-style: none;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 14px;
+  align-items: center;
+  padding: 16px 18px;
+}
+
+.ad-order summary::-webkit-details-marker { display: none; }
+.ad-order summary strong { color: #350C0D; }
+.ad-order summary small { display: block; color: #8B7C79; font-size: 10px; margin-top: 3px; }
+.ad-order[open] summary { border-bottom: 1px solid #F3ECE6; }
+
+.ad-order-body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  padding: 18px;
+}
+
+.ad-order-body h4 {
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: #8B7C79;
+  margin-bottom: 8px;
+}
+
+.ad-order-body p, .ad-order-body li { font-size: 12px; line-height: 1.7; }
+.ad-order-body ul { list-style: none; }
+.ad-order-line { display: flex; justify-content: space-between; gap: 10px; }
+
+.ad-table-wrap { overflow-x: auto; }
+
+.ad-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+
+.ad-table th {
+  text-align: left;
+  font-size: 10px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: #8B7C79;
+  font-weight: 600;
+  padding: 10px 12px;
+  border-bottom: 1px solid #EEE7E1;
+}
+
+.ad-table td { padding: 12px; border-bottom: 1px solid #F5EFE9; }
+
+.ad-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 99999;
+  padding: 13px 22px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #fff;
+  box-shadow: 0 8px 30px rgba(0,0,0,.2);
+}
+
+.ad-toast.ok { background: #350C0D; }
+.ad-toast.bad { background: #A52A2A; }
+
+.ad-empty { text-align: center; padding: 40px 10px; color: #8B7C79; font-size: 12px; }
+
+@media (max-width: 760px) {
+  .ad-row { grid-template-columns: 1fr 1fr; }
+  .ad-row-cupom { grid-template-columns: 1fr; }
+  .ad-order summary { grid-template-columns: 1fr auto; }
+  .ad-order-body { grid-template-columns: 1fr; }
+}
+`;
+
+document.head.appendChild(style);
+
+// ==========================================
+// VISÃO GERAL
+// ==========================================
+async function loadStats() {
+  const cards = document.querySelectorAll("#inicio .stat-card");
+
+  if (cards.length < 4) return;
+
+  const [products, orders] = await Promise.all([
+    supabase.from("produtos").select("estoque"),
+    supabase.from("pedidos").select("cliente_email,status,total")
+  ]);
+
+  const productRows = products.data || [];
+  const orderRows = orders.error ? [] : (orders.data || []);
+
+  const set = (index, value, small) => {
+    cards[index].querySelector("strong").textContent = value;
+
+    if (small) cards[index].querySelector("small").textContent = small;
+  };
+
+  const paid = orderRows
+    .filter(o => ["pago", "preparando", "enviado", "entregue"].includes(o.status))
+    .reduce((sum, o) => sum + Number(o.total), 0);
+
+  const waiting = orderRows.filter(o => o.status === "aguardando_pagamento").length;
+
+  set(0, productRows.length);
+  set(1, orderRows.length, `${waiting} aguardando pagamento`);
+  set(
+    2,
+    new Set(orderRows.map(o => String(o.cliente_email).toLowerCase())).size,
+    `Vendas confirmadas: ${money(paid)}`
+  );
+  set(3, productRows.reduce((sum, p) => sum + (Number(p.estoque) || 0), 0));
+}
+
+// ==========================================
+// CATEGORIAS
+// ==========================================
+async function renderCategorias() {
+  const page = $("#categorias");
+
+  page.innerHTML = "";
+  page.append(heading("Categorias", "Crie e organize as coleções que aparecem no menu da loja."));
+
+  const [cats, prods] = await Promise.all([
+    supabase.from("categorias").select("*").order("ordem").order("nome"),
+    supabase.from("produtos").select("categoria")
+  ]);
+
+  if (cats.error) {
+    page.append(sqlError());
+    return;
+  }
+
+  const counts = {};
+
+  (prods.data || []).forEach(p => {
+    if (p.categoria) counts[p.categoria] = (counts[p.categoria] || 0) + 1;
+  });
+
+  const rows = cats.data || [];
+
+  const nameInput = h("input", {
+    class: "ad-input",
+    type: "text",
+    maxlength: "40",
+    placeholder: "Nome da nova categoria (ex.: Brincos)",
+    required: true
+  });
+
+  const addForm = h(
+    "form",
+    { class: "ad-card ad-inline" },
+    nameInput,
+    h("button", { class: "ad-btn ad-btn-primary", type: "submit", text: "+ Criar categoria" })
+  );
+
+  addForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const nome = nameInput.value.trim();
+
+    if (!nome) return;
+
+    const nextOrder = rows.length ? Math.max(...rows.map(r => r.ordem)) + 1 : 1;
+
+    const { error } = await supabase.from("categorias").insert({ nome, ordem: nextOrder });
+
+    if (error) {
+      toast(error.code === "23505" ? "Essa categoria já existe." : "Não foi possível criar.", false);
+      return;
+    }
+
+    toast("Categoria criada!");
+    renderCategorias();
+  });
+
+  const list = h("div", { class: "ad-card" });
+
+  if (rows.length === 0) {
+    list.append(h("p", { class: "ad-empty", text: "Nenhuma categoria ainda. Crie a primeira acima (ex.: Colares, Brincos, Pulseiras)." }));
+  }
+
+  rows.forEach(cat => {
+    const name = h("input", { class: "ad-input", type: "text", value: cat.nome, maxlength: "40" });
+    const order = h("input", { class: "ad-input", type: "number", value: String(cat.ordem), title: "Ordem no menu" });
+    const visible = h("input", { type: "checkbox", checked: cat.ativo });
+
+    const save = h("button", { class: "ad-btn ad-btn-primary ad-btn-small", type: "button", text: "Salvar" });
+    const remove = h("button", { class: "ad-btn ad-btn-danger ad-btn-small", type: "button", text: "Excluir" });
+
+    save.addEventListener("click", async () => {
+      const novoNome = name.value.trim();
+
+      if (!novoNome) return;
+
+      const { error } = await supabase
+        .from("categorias")
+        .update({ nome: novoNome, ordem: Number(order.value) || 0, ativo: visible.checked })
+        .eq("id", cat.id);
+
+      if (error) {
+        toast("Não foi possível salvar.", false);
+        return;
+      }
+
+      // Se mudou o nome, acompanha nos produtos
+      if (novoNome !== cat.nome) {
+        await supabase.from("produtos").update({ categoria: novoNome }).eq("categoria", cat.nome);
+      }
+
+      toast("Categoria salva!");
+      renderCategorias();
+    });
+
+    remove.addEventListener("click", async () => {
+      if (!confirm(`Excluir a categoria "${cat.nome}"? Os produtos continuam cadastrados.`)) return;
+
+      const { error } = await supabase.from("categorias").delete().eq("id", cat.id);
+
+      if (error) {
+        toast("Não foi possível excluir.", false);
+        return;
+      }
+
+      toast("Categoria excluída.");
+      renderCategorias();
+    });
+
+    list.append(
+      h(
+        "div",
+        { class: "ad-row" },
+        h("div", {}, name, h("small", { text: `${counts[cat.nome] || 0} produto(s)` })),
+        order,
+        h("label", { class: "ad-inline", style: "font-size:11px;gap:6px" }, visible, "Visível"),
+        h("div", { class: "ad-row-actions" }, save, remove)
+      )
+    );
+  });
+
+  page.append(h("div", { class: "ad-stack" }, addForm, list));
+}
+
+// ==========================================
+// PEDIDOS
+// ==========================================
+const STATUS = {
+  aguardando_pagamento: "Aguardando pagamento",
+  pago: "Pagamento confirmado",
+  preparando: "Preparando",
+  enviado: "Enviado",
+  entregue: "Entregue",
+  cancelado: "Cancelado"
+};
+
+function orderCard(order, reload) {
+  const address = order.endereco || {};
+  const items = Array.isArray(order.itens) ? order.itens : [];
+
+  const statusSelect = h(
+    "select",
+    { class: "ad-input" },
+    ...Object.entries(STATUS).map(([value, label]) =>
+      h("option", { value, text: label, selected: value === order.status })
+    )
+  );
+
+  const carrier = h("input", { class: "ad-input", type: "text", placeholder: "Transportadora (ex.: Correios)", value: order.transportadora || "" });
+  const code = h("input", { class: "ad-input", type: "text", placeholder: "Código de rastreio", value: order.codigo_rastreio || "" });
+  const link = h("input", { class: "ad-input", type: "text", placeholder: "Link de rastreio (opcional)", value: order.link_rastreio || "" });
+
+  const save = h("button", { class: "ad-btn ad-btn-primary", type: "button", text: "Salvar pedido" });
+
+  save.addEventListener("click", async () => {
+    save.disabled = true;
+
+    const history = Array.isArray(order.historico) ? [...order.historico] : [];
+    const now = new Date().toISOString();
+
+    if (statusSelect.value !== order.status) {
+      history.push({ status: statusSelect.value, data: now, texto: STATUS[statusSelect.value] });
+    }
+
+    if (code.value.trim() && code.value.trim() !== (order.codigo_rastreio || "")) {
+      history.push({
+        status: statusSelect.value,
+        data: now,
+        texto: `Código de rastreio informado: ${code.value.trim()}`
+      });
+    }
+
+    const { error } = await supabase
+      .from("pedidos")
+      .update({
+        status: statusSelect.value,
+        transportadora: carrier.value.trim() || null,
+        codigo_rastreio: code.value.trim() || null,
+        link_rastreio: link.value.trim() || null,
+        historico: history
+      })
+      .eq("id", order.id);
+
+    save.disabled = false;
+
+    if (error) {
+      toast("Não foi possível salvar o pedido.", false);
+      return;
+    }
+
+    toast("Pedido atualizado!");
+    reload();
+  });
+
+  const chat = whatsappFor(
+    order.cliente_telefone,
+    `Olá, ${order.cliente_nome.split(" ")[0]}! Sobre o seu pedido #${order.numero} na Mellya:`
+  );
+
+  const itemList = h("ul", {});
+
+  items.forEach(item => {
+    itemList.append(
+      h(
+        "li",
+        { class: "ad-order-line" },
+        h("span", { text: `${item.quantidade}× ${item.nome}${item.tamanho ? ` (${item.tamanho})` : ""}` }),
+        h("span", { text: money(item.preco * item.quantidade) })
+      )
+    );
+  });
+
+  const addressText = [
+    `${address.rua || ""}, ${address.numero || ""}${address.complemento ? " - " + address.complemento : ""}`,
+    `${address.bairro || ""} - ${address.cidade || ""}/${address.uf || ""}`,
+    `CEP ${address.cep || ""}`
+  ];
+
+  const historyList = h("ul", {});
+
+  [...(order.historico || [])].reverse().forEach(entry => {
+    historyList.append(
+      h("li", {}, h("small", { text: dateBR(entry.data) + " — " }), entry.texto || STATUS[entry.status] || "")
+    );
+  });
+
+  return h(
+    "details",
+    { class: "ad-order" },
+    h(
+      "summary",
+      {},
+      h("strong", { text: `#${order.numero}` }),
+      h("div", {}, order.cliente_nome, h("small", { text: dateBR(order.criado_em) })),
+      h("strong", { text: money(order.total) }),
+      h("span", { class: `ad-badge ${order.status}`, text: STATUS[order.status] || order.status })
+    ),
+    h(
+      "div",
+      { class: "ad-order-body" },
+      h(
+        "div",
+        {},
+        h("h4", { text: "Itens" }),
+        itemList,
+        h("p", { text: `Frete: ${money(order.frete)}${order.frete_servico ? ` (${order.frete_servico})` : ""}${Number(order.desconto) > 0 ? ` · Desconto: ${money(order.desconto)}` : ""}${order.cupom ? ` (cupom ${order.cupom})` : ""}` }),
+        h("h4", { text: "Cliente", style: "margin-top:14px" }),
+        h("p", { text: `${order.cliente_nome} · ${order.cliente_email} · ${order.cliente_telefone}` }),
+        chat ? h("a", { class: "ad-btn ad-btn-ghost ad-btn-small", href: chat, target: "_blank", rel: "noopener", text: "Conversar no WhatsApp" }) : null,
+        h("h4", { text: "Entrega", style: "margin-top:14px" }),
+        ...addressText.map(line => h("p", { text: line })),
+        order.observacao ? h("p", { text: `Obs.: ${order.observacao}` }) : null
+      ),
+      h(
+        "div",
+        { class: "ad-stack" },
+        h("h4", { text: "Atualizar pedido" }),
+        statusSelect,
+        carrier,
+        code,
+        link,
+        save,
+        h("h4", { text: "Histórico", style: "margin-top:6px" }),
+        historyList
+      )
+    )
+  );
+}
+
+async function renderPedidos() {
+  const page = $("#pedidos");
+
+  page.innerHTML = "";
+  page.append(heading("Pedidos", "Confirme pagamentos, informe o rastreio e acompanhe cada compra."));
+
+  const filter = h(
+    "select",
+    { class: "ad-input" },
+    h("option", { value: "", text: "Todos os status" }),
+    ...Object.entries(STATUS).map(([value, label]) => h("option", { value, text: label }))
+  );
+
+  const refresh = h("button", { class: "ad-btn ad-btn-ghost", type: "button", text: "Atualizar" });
+  const box = h("div", { class: "ad-stack" });
+
+  page.append(h("div", { class: "ad-toolbar" }, filter, refresh), box);
+
+  async function load() {
+    box.innerHTML = "";
+
+    let query = supabase
+      .from("pedidos")
+      .select("*")
+      .order("criado_em", { ascending: false })
+      .limit(200);
+
+    if (filter.value) query = query.eq("status", filter.value);
+
+    const { data, error } = await query;
+
+    if (error) {
+      box.append(sqlError());
+      return;
+    }
+
+    if (!data.length) {
+      box.append(h("div", { class: "ad-card ad-empty", text: "Nenhum pedido por aqui ainda." }));
+      return;
+    }
+
+    data.forEach(order => box.append(orderCard(order, load)));
+  }
+
+  filter.addEventListener("change", load);
+  refresh.addEventListener("click", load);
+
+  load();
+}
+
+// ==========================================
+// CLIENTES
+// ==========================================
+async function renderClientes() {
+  const page = $("#clientes");
+
+  page.innerHTML = "";
+  page.append(heading("Clientes", "Quem já comprou na sua loja, com total gasto e contato."));
+
+  const { data, error } = await supabase
+    .from("pedidos")
+    .select("cliente_nome,cliente_email,cliente_telefone,total,status,criado_em")
+    .order("criado_em", { ascending: false });
+
+  if (error) {
+    page.append(sqlError());
+    return;
+  }
+
+  const byEmail = new Map();
+
+  data.forEach(order => {
+    const key = order.cliente_email.toLowerCase();
+
+    if (!byEmail.has(key)) {
+      byEmail.set(key, {
+        nome: order.cliente_nome,
+        email: order.cliente_email,
+        telefone: order.cliente_telefone,
+        pedidos: 0,
+        gasto: 0,
+        ultimo: order.criado_em
+      });
+    }
+
+    const client = byEmail.get(key);
+
+    client.pedidos += 1;
+
+    if (order.status !== "cancelado" && order.status !== "aguardando_pagamento") {
+      client.gasto += Number(order.total);
+    }
+  });
+
+  const clients = [...byEmail.values()];
+
+  const search = h("input", { class: "ad-input", type: "search", placeholder: "Buscar por nome ou e-mail" });
+  const tableBox = h("div", { class: "ad-card ad-table-wrap" });
+
+  function draw() {
+    const term = search.value.trim().toLowerCase();
+    const filtered = clients.filter(c =>
+      c.nome.toLowerCase().includes(term) || c.email.toLowerCase().includes(term)
+    );
+
+    tableBox.innerHTML = "";
+
+    if (!filtered.length) {
+      tableBox.append(h("p", { class: "ad-empty", text: "Nenhum cliente encontrado." }));
+      return;
+    }
+
+    const table = h(
+      "table",
+      { class: "ad-table" },
+      h("thead", {}, h("tr", {}, ...["Cliente", "Contato", "Pedidos", "Total pago", "Último pedido", ""].map(t => h("th", { text: t })))),
+      h(
+        "tbody",
+        {},
+        ...filtered.map(c => {
+          const link = whatsappFor(c.telefone, `Olá, ${c.nome.split(" ")[0]}! Tudo bem? Aqui é da Mellya.`);
+
+          return h(
+            "tr",
+            {},
+            h("td", { text: c.nome }),
+            h("td", { text: `${c.email} · ${c.telefone}` }),
+            h("td", { text: String(c.pedidos) }),
+            h("td", { text: money(c.gasto) }),
+            h("td", { text: dateBR(c.ultimo) }),
+            h("td", {}, link ? h("a", { class: "ad-btn ad-btn-ghost ad-btn-small", href: link, target: "_blank", rel: "noopener", text: "WhatsApp" }) : "")
+          );
+        })
+      )
+    );
+
+    tableBox.append(table);
+  }
+
+  search.addEventListener("input", draw);
+
+  page.append(h("div", { class: "ad-toolbar" }, search), tableBox);
+  draw();
+}
+
+// ==========================================
+// CUPONS
+// ==========================================
+async function renderCupons() {
+  const page = $("#cupons");
+
+  page.innerHTML = "";
+  page.append(heading("Cupons e ofertas", "Crie códigos de desconto para suas clientes usarem no checkout."));
+
+  const { data, error } = await supabase.from("cupons").select("*").order("criado_em", { ascending: false });
+
+  if (error) {
+    page.append(sqlError());
+    return;
+  }
+
+  const code = h("input", { type: "text", maxlength: "30", required: true, placeholder: "Ex.: BEMVINDA10" });
+  const type = h("select", {}, h("option", { value: "percentual", text: "Porcentagem (%)" }), h("option", { value: "valor", text: "Valor fixo (R$)" }));
+  const value = h("input", { type: "number", min: "0", step: "0.01", required: true, placeholder: "10" });
+  const minimum = h("input", { type: "number", min: "0", step: "0.01", value: "0" });
+  const expires = h("input", { type: "date" });
+
+  const field = (label, input, hint) =>
+    h("label", { class: "ad-field" }, h("span", { text: label }), input, hint ? h("small", { text: hint }) : null);
+
+  const form = h(
+    "form",
+    { class: "ad-card" },
+    h("h3", { text: "Novo cupom" }),
+    h(
+      "div",
+      { class: "ad-grid" },
+      field("Código", code, "A cliente digita este código."),
+      field("Tipo de desconto", type),
+      field("Valor do desconto", value),
+      field("Compra mínima (R$)", minimum, "0 = sem mínimo."),
+      field("Validade", expires, "Deixe vazio para não expirar.")
+    ),
+    h("div", { class: "ad-savebar" }, h("button", { class: "ad-btn ad-btn-primary", type: "submit", text: "+ Criar cupom" }))
+  );
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const { error: insertError } = await supabase.from("cupons").insert({
+      codigo: code.value.trim().toUpperCase(),
+      tipo: type.value,
+      valor: Number(value.value) || 0,
+      minimo: Number(minimum.value) || 0,
+      validade: expires.value || null
+    });
+
+    if (insertError) {
+      toast(insertError.code === "23505" ? "Esse código já existe." : "Não foi possível criar o cupom.", false);
+      return;
+    }
+
+    toast("Cupom criado!");
+    renderCupons();
+  });
+
+  const list = h("div", { class: "ad-card" }, h("h3", { text: "Seus cupons" }));
+
+  if (!data.length) list.append(h("p", { class: "ad-empty", text: "Nenhum cupom criado ainda." }));
+
+  data.forEach(coupon => {
+    const label =
+      coupon.tipo === "percentual" ? `${Number(coupon.valor)}% de desconto` : `${money(coupon.valor)} de desconto`;
+
+    const details = [
+      label,
+      Number(coupon.minimo) > 0 ? `mínimo ${money(coupon.minimo)}` : null,
+      coupon.validade ? `válido até ${new Date(coupon.validade + "T12:00:00").toLocaleDateString("pt-BR")}` : "sem validade"
+    ].filter(Boolean).join(" · ");
+
+    const toggle = h("button", { class: "ad-btn ad-btn-ghost ad-btn-small", type: "button", text: coupon.ativo ? "Desativar" : "Ativar" });
+    const remove = h("button", { class: "ad-btn ad-btn-danger ad-btn-small", type: "button", text: "Excluir" });
+
+    toggle.addEventListener("click", async () => {
+      await supabase.from("cupons").update({ ativo: !coupon.ativo }).eq("id", coupon.id);
+      renderCupons();
+    });
+
+    remove.addEventListener("click", async () => {
+      if (!confirm(`Excluir o cupom ${coupon.codigo}?`)) return;
+
+      await supabase.from("cupons").delete().eq("id", coupon.id);
+      renderCupons();
+    });
+
+    list.append(
+      h(
+        "div",
+        { class: "ad-row ad-row-cupom" },
+        h("div", {}, h("strong", { text: coupon.codigo }), h("small", { text: details })),
+        h("span", { class: `ad-badge ${coupon.ativo ? "pago" : "cancelado"}`, text: coupon.ativo ? "Ativo" : "Inativo" }),
+        h("div", { class: "ad-row-actions" }, toggle, remove)
+      )
+    );
+  });
+
+  page.append(h("div", { class: "ad-stack" }, form, list));
+}
+
+// ==========================================
+// PERSONALIZAR LOJA E CONFIGURAÇÕES
+// ==========================================
+const FONTES_TITULO = ["Cormorant Garamond", "Playfair Display", "Bodoni Moda", "Italiana", "Marcellus", "Cinzel"];
+const FONTES_TEXTO = ["Jost", "Montserrat", "Lato", "Nunito Sans", "Poppins"];
+
+const DEFAULTS = {
+  textos: {
+    faixa: "Elegância em cada detalhe. Bem-vinda à Mellya.",
+    hero_eyebrow: "ELEGANCE AND STYLE",
+    hero_titulo: "A beleza está\nnos detalhes.",
+    hero_descricao: "Descubra joias que traduzem delicadeza, elegância e personalidade.",
+    hero_botao: "Conheça nossa coleção",
+    vitrine_eyebrow: "SELEÇÃO ESPECIAL",
+    vitrine_titulo: "Nossas joias",
+    vitrine_descricao: "Peças feitas para encantar.",
+    sobre_eyebrow: "UM TOQUE DE ELEGÂNCIA",
+    sobre_titulo: "Mais que uma joia,\numa expressão de estilo.",
+    sobre_texto: "Na Mellya, acreditamos que os pequenos detalhes fazem toda a diferença. Cada peça carrega beleza, delicadeza e personalidade.",
+    rodape_nome: "Mellya",
+    rodape_slogan: "Elegance and Style"
+  },
+  cores: {
+    cabecalho: "#350C0C",
+    cabecalho_texto: "#FFFFFF",
+    icones: "#C6A15B",
+    faixa: "#350C0C",
+    faixa_texto: "#FFFFFF",
+    destaque: "#C6A15B",
+    titulos: "#350C0D",
+    texto: "#443735",
+    botao: "#350C0D",
+    botao_texto: "#FFFFFF",
+    fundo_pagina: "#FFFFFF",
+    fundo_hero: "#F7F1EA",
+    fundo_vitrine: "#F4EEE5",
+    fundo_cards: "#FFFFFF",
+    fundo_sobre: "#EBDCD6",
+    rodape: "#350C0C",
+    rodape_texto: "#FFFFFF",
+    chat: "#350C0D"
+  },
+  fontes: { titulos: "Cormorant Garamond", textos: "Jost" },
+  imagens: { logo: "", hero_fundo: "", hero_esq: "", hero_dir: "" },
+  layout: { logo_altura: 64, hero_altura: 460, sobre_altura: 60, colunas: 4, mostrar_faixa: true },
+  contato: { whatsapp: "", instagram: "", email: "" },
+  chat: {
+    ativo: true,
+    posicao: "direita",
+    titulo: "Fale com a Mellya",
+    boas_vindas: "Olá! Como posso ajudar? Deixe sua mensagem que respondo assim que possível."
+  },
+  pagamento: {
+    pix_chave: "",
+    pix_nome: "MELLYA",
+    pix_cidade: "SALVADOR",
+    frete_fixo: 0,
+    frete_gratis_acima: 0,
+    aviso_pix: "Depois de pagar, avise pelo botão de mensagem para agilizarmos o envio do seu pedido.",
+    mercadopago_ativo: false,
+    pix_direto: true
+  },
+  frete: {
+    modo: "fixo",
+    cep_origem: "",
+    peso_base_g: 50,
+    peso_peca_g: 30,
+    altura_cm: 2,
+    largura_cm: 11,
+    comprimento_cm: 16,
+    servicos: "1,2,17"
+  }
+};
+
+const GRUPOS_LOJA = [
+  {
+    titulo: "Textos da página inicial",
+    ajuda: "Troque qualquer texto da loja. Deixe um campo vazio para escondê-lo.",
+    campos: [
+      { path: "textos.faixa", label: "Faixa do topo", tipo: "text", wide: true },
+      { path: "textos.hero_eyebrow", label: "Nome em destaque (etiqueta sobre a linha do cabeçalho)", tipo: "text", wide: true },
+      { path: "textos.vitrine_eyebrow", label: "Vitrine: etiqueta", tipo: "text" },
+      { path: "textos.vitrine_titulo", label: "Vitrine: título", tipo: "text" },
+      { path: "textos.vitrine_descricao", label: "Vitrine: descrição", tipo: "text", wide: true },
+      { path: "textos.rodape_nome", label: "Rodapé: nome", tipo: "text" },
+      { path: "textos.rodape_slogan", label: "Rodapé: frase", tipo: "text" }
+    ]
+  },
+  {
+    titulo: "Cores",
+    ajuda: "Todas as cores da loja. O cabeçalho já está igual ao fundo da logo (#350C0C).",
+    campos: [
+      { path: "cores.cabecalho", label: "Cabeçalho (fundo)", tipo: "color" },
+      { path: "cores.cabecalho_texto", label: "Cabeçalho: letras do menu", tipo: "color" },
+      { path: "cores.icones", label: "Cabeçalho: ícones", tipo: "color" },
+      { path: "cores.faixa", label: "Faixa do topo (fundo)", tipo: "color" },
+      { path: "cores.faixa_texto", label: "Faixa do topo (letras)", tipo: "color" },
+      { path: "cores.destaque", label: "Dourado (detalhes e linhas)", tipo: "color" },
+      { path: "cores.titulos", label: "Títulos", tipo: "color" },
+      { path: "cores.texto", label: "Texto comum", tipo: "color" },
+      { path: "cores.botao", label: "Botões (fundo)", tipo: "color" },
+      { path: "cores.botao_texto", label: "Botões (letras)", tipo: "color" },
+      { path: "cores.fundo_pagina", label: "Fundo da página", tipo: "color" },
+      { path: "cores.fundo_hero", label: "Fundo do banner", tipo: "color" },
+      { path: "cores.fundo_vitrine", label: "Fundo da vitrine", tipo: "color" },
+      { path: "cores.fundo_cards", label: "Fundo dos cartões das joias", tipo: "color" },
+      { path: "cores.rodape", label: "Rodapé (fundo)", tipo: "color" },
+      { path: "cores.rodape_texto", label: "Rodapé (letras)", tipo: "color" },
+      { path: "cores.chat", label: "Botão e janela do chat", tipo: "color" }
+    ]
+  },
+  {
+    titulo: "Fontes",
+    campos: [
+      { path: "fontes.titulos", label: "Fonte dos títulos", tipo: "select", opcoes: FONTES_TITULO },
+      { path: "fontes.textos", label: "Fonte dos textos", tipo: "select", opcoes: FONTES_TEXTO }
+    ]
+  },
+  {
+    titulo: "Banner da página inicial (foto ou vídeo)",
+    ajuda: "A foto ou o vídeo escolhido ocupa TODO o espaço do banner, logo abaixo do cabeçalho. Fotos: JPG, PNG ou WEBP até 5 MB. Vídeos: MP4 ou WEBM até 50 MB (use vídeos curtos e leves). Para mudar a altura do banner, use 'Tamanhos e layout'.",
+    campos: [
+      { path: "imagens.logo", label: "Logo (deixe vazio para usar imagens/logo.png)", tipo: "image" },
+      { path: "imagens.hero_fundo", label: "Banner: foto ou vídeo (ocupa toda a faixa do topo)", tipo: "image", video: true }
+    ]
+  },
+  {
+    titulo: "Tamanhos e layout",
+    campos: [
+      { path: "layout.logo_altura", label: "Altura da logo (px)", tipo: "number", min: 30, max: 140 },
+      { path: "layout.hero_altura", label: "Altura do banner (px)", tipo: "number", min: 300, max: 900 },
+      { path: "layout.colunas", label: "Joias por linha (computador)", tipo: "select", opcoes: ["2", "3", "4", "5"] },
+      { path: "layout.mostrar_faixa", label: "Mostrar a faixa do topo", tipo: "checkbox" }
+    ]
+  }
+];
+
+const GRUPOS_CONFIG = [
+  {
+    titulo: "Contato",
+    ajuda: "O WhatsApp ativa os botões delicados de mensagem na sacola, no checkout e no acompanhamento do pedido.",
+    campos: [
+      { path: "contato.whatsapp", label: "WhatsApp (com DDD)", tipo: "text", dica: "Ex.: 71999999999" },
+      { path: "contato.instagram", label: "Instagram (usuário ou link)", tipo: "text", dica: "Ex.: @mellya" },
+      { path: "contato.email", label: "E-mail de contato", tipo: "text" }
+    ]
+  },
+  {
+    titulo: "Chat da loja",
+    ajuda: "O botão redondo de chat aparece no canto da loja. As conversas chegam na aba Mensagens.",
+    campos: [
+      { path: "chat.ativo", label: "Mostrar o botão de chat", tipo: "checkbox" },
+      { path: "chat.posicao", label: "Lado da tela", tipo: "select", opcoes: ["direita", "esquerda"] },
+      { path: "chat.titulo", label: "Título da janela", tipo: "text" },
+      { path: "chat.boas_vindas", label: "Mensagem de boas-vindas", tipo: "textarea", wide: true }
+    ]
+  },
+  {
+    titulo: "Mercado Pago (cartão de crédito e Pix automático)",
+    ajuda: "Quando ligado, o cliente vê o botão 'Pagar com cartão de crédito ou Pix'. O pagamento é confirmado sozinho e o pedido muda para 'Pagamento confirmado'. Precisa das funções criar-pagamento e mp-webhook no Supabase (veja o passo a passo).",
+    campos: [
+      { path: "pagamento.mercadopago_ativo", label: "Ligar pagamento pelo Mercado Pago", tipo: "checkbox" },
+      { path: "pagamento.pix_direto", label: "Mostrar também o Pix direto na sua chave (confirmação manual)", tipo: "checkbox" }
+    ]
+  },
+  {
+    titulo: "Pagamento por Pix",
+    ajuda: "Na confirmação do pedido a cliente vê o QR Code e o Pix Copia e Cola já com o valor.",
+    campos: [
+      { path: "pagamento.pix_chave", label: "Sua chave Pix do Nubank", tipo: "text", dica: "Digite exatamente como está cadastrada. Celular: +5571999999999. CPF/CNPJ: só números. E-mail: em minúsculas." },
+      { path: "pagamento.pix_nome", label: "Nome do recebedor (aparece no app do banco)", tipo: "text", dica: "Sem acentos, até 25 letras." },
+      { path: "pagamento.pix_cidade", label: "Cidade", tipo: "text", dica: "Sem acentos, até 15 letras." },
+      { path: "pagamento.aviso_pix", label: "Aviso depois do pedido", tipo: "textarea", wide: true }
+    ]
+  },
+  {
+    titulo: "Frete",
+    ajuda: "Modo 'fixo': um valor único para todas. Modo 'superfrete': calcula pelo CEP da cliente com o SuperFrete (precisa da função calcular-frete e do token no Supabase).",
+    campos: [
+      { path: "frete.modo", label: "Como calcular o frete", tipo: "select", opcoes: ["fixo", "superfrete"] },
+      { path: "pagamento.frete_fixo", label: "Valor do frete fixo (R$)", tipo: "number", min: 0, step: 0.01, dica: "Só no modo fixo. 0 = frete grátis." },
+      { path: "pagamento.frete_gratis_acima", label: "Frete grátis em compras acima de (R$)", tipo: "number", min: 0, step: 0.01, dica: "0 = desligado. Vale nos dois modos." }
+    ]
+  },
+  {
+    titulo: "SuperFrete: dados do envio",
+    ajuda: "Usados só no modo 'superfrete'. A caixa e o peso são estimativas para joias pequenas; ajuste ao seu pacote real.",
+    campos: [
+      { path: "frete.cep_origem", label: "CEP de onde você envia", tipo: "text", dica: "Só números ou com hífen." },
+      { path: "frete.servicos", label: "Serviços consultados", tipo: "text", dica: "1 = PAC, 2 = SEDEX, 17 = Mini Envios. Separe por vírgula." },
+      { path: "frete.peso_base_g", label: "Peso da embalagem (g)", tipo: "number", min: 0 },
+      { path: "frete.peso_peca_g", label: "Peso de cada joia (g)", tipo: "number", min: 0 },
+      { path: "frete.altura_cm", label: "Altura da caixa (cm)", tipo: "number", min: 1 },
+      { path: "frete.largura_cm", label: "Largura da caixa (cm)", tipo: "number", min: 1 },
+      { path: "frete.comprimento_cm", label: "Comprimento da caixa (cm)", tipo: "number", min: 1 }
+    ]
+  }
+];
+
+function deepMerge(target, source) {
+  if (!source || typeof source !== "object") return target;
+
+  for (const key of Object.keys(source)) {
+    const value = source[key];
+
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      if (!target[key] || typeof target[key] !== "object") target[key] = {};
+      deepMerge(target[key], value);
+    } else if (value !== undefined && value !== null) {
+      target[key] = value;
+    }
+  }
+
+  return target;
+}
+
+const getPath = (object, path) => path.split(".").reduce((acc, key) => acc?.[key], object);
+
+function setPath(object, path, value) {
+  const keys = path.split(".");
+  const last = keys.pop();
+  const target = keys.reduce((acc, key) => (acc[key] = acc[key] || {}), object);
+
+  target[last] = value;
+}
+
+async function loadSettings() {
+  const dados = structuredClone(DEFAULTS);
+
+  const { data, error } = await supabase
+    .from("configuracoes")
+    .select("dados")
+    .eq("id", 1)
+    .maybeSingle();
+
+  if (error) throw error;
+
+  if (data?.dados) deepMerge(dados, data.dados);
+
+  return dados;
+}
+
+// Cria um campo do formulário e registra como ler o valor dele
+function renderField(campo, value, getters) {
+  const wrap = h("label", { class: `ad-field${campo.wide ? " wide" : ""}` });
+  const label = h("span", { text: campo.label });
+
+  if (campo.tipo === "checkbox") {
+    const input = h("input", { type: "checkbox", checked: Boolean(value) });
+
+    getters[campo.path] = () => input.checked;
+
+    return h("label", { class: "ad-check" }, input, campo.label);
+  }
+
+  wrap.append(label);
+
+  if (campo.tipo === "text" || campo.tipo === "number") {
+    const input = h("input", {
+      type: campo.tipo,
+      value: value ?? "",
+      min: campo.min,
+      max: campo.max,
+      step: campo.step
+    });
+
+    getters[campo.path] = () =>
+      campo.tipo === "number" ? Number(input.value) || 0 : input.value.trim();
+
+    wrap.append(input);
+  } else if (campo.tipo === "textarea") {
+    const input = h("textarea", { rows: "3" });
+
+    input.value = value ?? "";
+    getters[campo.path] = () => input.value;
+
+    wrap.append(input);
+  } else if (campo.tipo === "select") {
+    const input = h(
+      "select",
+      {},
+      ...campo.opcoes.map(option => {
+        const optionValue = typeof option === "object" ? option.valor : option;
+        const optionLabel = typeof option === "object" ? option.rotulo : option;
+
+        return h("option", { value: optionValue, text: optionLabel, selected: String(optionValue) === String(value) });
+      })
+    );
+
+    getters[campo.path] = () =>
+      campo.path === "layout.colunas" ? Number(input.value) : input.value;
+
+    wrap.append(input);
+  } else if (campo.tipo === "color") {
+    const input = h("input", { type: "color", value: value || "#000000" });
+    const code = h("code", { text: String(value || "").toUpperCase() });
+
+    input.addEventListener("input", () => {
+      code.textContent = input.value.toUpperCase();
+    });
+
+    getters[campo.path] = () => input.value.toUpperCase();
+
+    wrap.append(h("div", { class: "ad-color" }, input, code));
+  } else if (campo.tipo === "image") {
+    const state = { url: value || "", file: null };
+    const allowVideo = Boolean(campo.video);
+
+    const accept = allowVideo
+      ? "image/jpeg,image/png,image/webp,video/mp4,video/webm"
+      : "image/jpeg,image/png,image/webp";
+
+    const preview = h("img", { class: "ad-img-preview", alt: "" });
+    const previewVideo = h("video", { class: "ad-img-preview", muted: true, playsinline: true });
+    const fileInput = h("input", { type: "file", accept });
+    const remove = h("button", { class: "ad-btn ad-btn-danger ad-btn-small", type: "button", text: "Remover" });
+
+    let objectUrl = null;
+
+    const refresh = () => {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+      }
+
+      let src = state.url;
+      let isVideo = /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(state.url || "");
+
+      if (state.file) {
+        objectUrl = URL.createObjectURL(state.file);
+        src = objectUrl;
+        isVideo = state.file.type.startsWith("video/");
+      }
+
+      preview.hidden = !src || isVideo;
+      previewVideo.hidden = !src || !isVideo;
+      remove.hidden = !src;
+
+      if (src) (isVideo ? previewVideo : preview).src = src;
+    };
+
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files[0];
+
+      if (!file) return;
+
+      const isVideoFile = file.type.startsWith("video/");
+      const okImage = ["image/jpeg", "image/png", "image/webp"].includes(file.type);
+      const okVideo = allowVideo && ["video/mp4", "video/webm"].includes(file.type);
+
+      if (!okImage && !okVideo) {
+        toast(allowVideo ? "Use foto JPG/PNG/WEBP ou vídeo MP4/WEBM." : "Use uma imagem JPG, PNG ou WEBP.", false);
+        fileInput.value = "";
+        return;
+      }
+
+      const limit = isVideoFile ? 50 * 1024 * 1024 : 5 * 1024 * 1024;
+
+      if (file.size > limit) {
+        toast(isVideoFile ? "O vídeo deve ter no máximo 50 MB." : "A imagem deve ter no máximo 5 MB.", false);
+        fileInput.value = "";
+        return;
+      }
+
+      state.file = file;
+      refresh();
+    });
+
+    remove.addEventListener("click", () => {
+      state.file = null;
+      state.url = "";
+      fileInput.value = "";
+      refresh();
+    });
+
+    getters[campo.path] = async () => {
+      if (!state.file) return state.url;
+
+      const safeName = state.file.name
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9._-]/g, "-");
+
+      const filePath = `site/${Date.now()}-${safeName}`;
+
+      const { error } = await supabase.storage
+        .from("produtos")
+        .upload(filePath, state.file, { upsert: false, contentType: state.file.type });
+
+      if (error) throw error;
+
+      return supabase.storage.from("produtos").getPublicUrl(filePath).data.publicUrl;
+    };
+
+    refresh();
+
+    wrap.append(h("div", { class: "ad-img-box" }, preview, previewVideo, fileInput, remove));
+  }
+
+  if (campo.dica) wrap.append(h("small", { text: campo.dica }));
+
+  return wrap;
+}
+
+async function renderEditor(pageId, title, description, grupos) {
+  const page = $(`#${pageId}`);
+
+  page.innerHTML = "";
+  page.append(heading(title, description));
+
+  let dados;
+
+  try {
+    dados = await loadSettings();
+  } catch (error) {
+    console.error(error);
+    page.append(sqlError());
+    return;
+  }
+
+  const getters = {};
+  const stack = h("div", { class: "ad-stack" });
+
+  grupos.forEach(grupo => {
+    const grid = h("div", { class: "ad-grid" });
+
+    grupo.campos.forEach(campo => grid.append(renderField(campo, getPath(dados, campo.path), getters)));
+
+    stack.append(
+      h(
+        "section",
+        { class: "ad-card" },
+        h("h3", { text: grupo.titulo }),
+        grupo.ajuda ? h("p", { class: "ad-help", text: grupo.ajuda }) : null,
+        grid
+      )
+    );
+  });
+
+  const save = h("button", { class: "ad-btn ad-btn-primary", type: "button", text: "Salvar alterações" });
+  const reset = h("button", { class: "ad-btn ad-btn-ghost", type: "button", text: "Restaurar padrão desta página" });
+  const view = h("a", { class: "ad-btn ad-btn-ghost", href: "../index.html", target: "_blank", rel: "noopener", text: "Ver minha loja" });
+
+  save.addEventListener("click", async () => {
+    save.disabled = true;
+    save.textContent = "Salvando...";
+
+    try {
+      const next = structuredClone(dados);
+
+      for (const [path, getter] of Object.entries(getters)) {
+        setPath(next, path, await getter());
+      }
+
+      const { error } = await supabase.from("configuracoes").upsert({ id: 1, dados: next });
+
+      if (error) throw error;
+
+      toast("Alterações salvas! Atualize a loja (Ctrl + F5) para ver.");
+      renderEditor(pageId, title, description, grupos);
+    } catch (error) {
+      console.error("Erro ao salvar configurações:", error);
+      toast("Não foi possível salvar. Confira o SQL do Supabase e o login.", false);
+      save.disabled = false;
+      save.textContent = "Salvar alterações";
+    }
+  });
+
+  reset.addEventListener("click", async () => {
+    if (!confirm("Voltar todos os campos desta página para o padrão?")) return;
+
+    const next = structuredClone(dados);
+
+    grupos.forEach(grupo => grupo.campos.forEach(campo => setPath(next, campo.path, getPath(DEFAULTS, campo.path))));
+
+    const { error } = await supabase.from("configuracoes").upsert({ id: 1, dados: next });
+
+    if (error) {
+      toast("Não foi possível restaurar.", false);
+      return;
+    }
+
+    toast("Padrão restaurado.");
+    renderEditor(pageId, title, description, grupos);
+  });
+
+  page.append(stack, h("div", { class: "ad-savebar" }, view, reset, save));
+}
+
+// ==========================================
+// CARREGAR CADA ÁREA AO ABRIR
+// ==========================================
+const LOADERS = {
+  inicio: loadStats,
+  categorias: renderCategorias,
+  pedidos: renderPedidos,
+  clientes: renderClientes,
+  cupons: renderCupons,
+  editor: () =>
+    renderEditor(
+      "editor",
+      "Personalizar loja",
+      "Mude textos, cores, fontes, imagens e tamanhos. Clique em Salvar para publicar na loja.",
+      GRUPOS_LOJA
+    ),
+  configuracoes: () =>
+    renderEditor(
+      "configuracoes",
+      "Configurações",
+      "Contato, chave Pix e frete da sua loja.",
+      GRUPOS_CONFIG
+    )
+};
+
+function hook(button, page) {
+  button.addEventListener("click", () => {
+    if (LOADERS[page]) LOADERS[page]();
+  });
+}
+
+document.querySelectorAll(".menu-item").forEach(button => hook(button, button.dataset.page));
+document.querySelectorAll("[data-go]").forEach(button => hook(button, button.dataset.go));
+
+supabase.auth.onAuthStateChange((event, session) => {
+  if (session) setTimeout(loadStats, 0);
+});
+
+export {
+  h, $, toast, heading, money, dateBR, whatsappFor, sqlError,
+  loadSettings, setPath, getPath, deepMerge, renderField, DEFAULTS
+};

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Painel Administrativo | Mellya</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Montserrat:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <div class="admin-layout">
+
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-name">Mellya</span>
+        <span class="brand-subtitle">ELEGANCE AND STYLE</span>
+      </div>
+
+      <div class="menu-label">MENU PRINCIPAL</div>
+      <nav class="menu">
+        <button class="menu-item active" data-page="inicio">⌂ <span>Visão geral</span></button>
+        <button class="menu-item" data-page="produtos">◇ <span>Produtos</span></button>
+        <button class="menu-item" data-page="categorias">▦ <span>Categorias</span></button>
+        <button class="menu-item" data-page="pedidos">▤ <span>Pedidos</span></button>
+        <button class="menu-item" data-page="clientes">♙ <span>Clientes</span></button>
+        <button class="menu-item" data-page="mensagens">✉ <span>Mensagens</span> <b class="menu-badge" id="msg-badge" hidden>0</b></button>
+      </nav>
+
+      <div class="menu-label appearance-label">MINHA LOJA</div>
+      <nav class="menu">
+        <button class="menu-item" data-page="editor">✧ <span>Personalizar loja</span></button>
+        <button class="menu-item" data-page="menu">☰ <span>Menu e botões</span></button>
+        <button class="menu-item" data-page="blocos">▣ <span>Blocos e mídias</span></button>
+        <button class="menu-item" data-page="cupons">◇ <span>Cupons e ofertas</span></button>
+        <button class="menu-item" data-page="configuracoes">⚙ <span>Configurações</span></button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="store-status"><span class="status-dot"></span> Sua loja está no ar</div>
+        <a href="../index.html" class="back-store">← Voltar para a loja</a>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <p class="topbar-small">PAINEL DA LOJA</p>
+          <h1 id="page-title">Visão geral</h1>
+        </div>
+        <div class="admin-profile">
+          <div class="profile-circle">M</div>
+          <div>
+            <strong>Administradora</strong>
+            <span>Mellya</span>
+          </div>
+        </div>
+      </header>
+
+      <section class="page active" id="inicio">
+        <div class="welcome">
+          <div>
+            <span class="eyebrow">BEM-VINDA À MELLYA</span>
+            <h2>Sua loja, do seu jeito.</h2>
+            <p>Gerencie seus produtos e construa uma experiência única para suas clientes.</p>
+          </div>
+          <div class="welcome-decoration">M</div>
+        </div>
+
+        <div class="section-heading">
+          <div>
+            <h2>Resumo da loja</h2>
+            <p>Os números da sua loja em tempo real.</p>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <article class="stat-card">
+            <span>Produtos cadastrados</span>
+            <strong>—</strong>
+            <small>Seu catálogo</small>
+          </article>
+          <article class="stat-card">
+            <span>Pedidos recebidos</span>
+            <strong>—</strong>
+            <small>Suas vendas</small>
+          </article>
+          <article class="stat-card">
+            <span>Clientes</span>
+            <strong>—</strong>
+            <small>Suas consumidoras</small>
+          </article>
+          <article class="stat-card">
+            <span>Estoque</span>
+            <strong>—</strong>
+            <small>Controle de produtos</small>
+          </article>
+        </div>
+
+        <div class="section-heading">
+          <div>
+            <h2>Comece a configurar</h2>
+            <p>Escolha o que deseja organizar primeiro.</p>
+          </div>
+        </div>
+
+        <div class="quick-grid">
+          <button class="quick-card" data-go="produtos">
+            <span class="quick-icon">◇</span>
+            <strong>Cadastrar produtos</strong>
+            <small>Adicione fotos, vídeos, preços e descrições.</small>
+            <span class="quick-link">Acessar →</span>
+          </button>
+          <button class="quick-card" data-go="editor">
+            <span class="quick-icon">✧</span>
+            <strong>Personalizar minha loja</strong>
+            <small>Escolha cores, fontes, imagens e textos.</small>
+            <span class="quick-link">Acessar →</span>
+          </button>
+          <button class="quick-card" data-go="categorias">
+            <span class="quick-icon">▦</span>
+            <strong>Organizar categorias</strong>
+            <small>Separe seus produtos por coleção.</small>
+            <span class="quick-link">Acessar →</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="page" id="produtos">
+        <div class="section-heading">
+          <div>
+            <h2>Meus produtos</h2>
+            <p>Cadastre, edite e gerencie os produtos da sua loja.</p>
+          </div>
+          <button class="primary-button" id="add-product-button">+ Adicionar produto</button>
+        </div>
+
+        <div id="products-list" class="products-list">
+          <p>Carregando produtos...</p>
+        </div>
+      </section>
+
+      <section class="page" id="categorias"></section>
+      <section class="page" id="pedidos"></section>
+      <section class="page" id="clientes"></section>
+      <section class="page" id="mensagens"></section>
+      <section class="page" id="editor"></section>
+      <section class="page" id="menu"></section>
+      <section class="page" id="blocos"></section>
+      <section class="page" id="cupons"></section>
+      <section class="page" id="configuracoes"></section>
+
+      <footer class="admin-footer">Mellya · Painel administrativo</footer>
+    </main>
+  </div>
+
+  <script>
+    // Mostra na tela o erro que impediu o painel de abrir
+    window.__adminErrors = [];
+
+    window.addEventListener("error", function (e) {
+      if (e.target && e.target !== window) return;
+      var file = e.filename ? e.filename.split("/").pop() : "";
+      window.__adminErrors.push((e.message || "erro") + (file ? " [" + file + ":" + e.lineno + "]" : ""));
+    });
+
+    window.addEventListener("unhandledrejection", function (e) {
+      window.__adminErrors.push(String((e.reason && e.reason.message) || e.reason));
+    });
+
+    function showAdminBanner(prefix) {
+      if (window.__adminOk || document.getElementById("admin-load-error")) return;
+
+      var box = document.createElement("div");
+      box.id = "admin-load-error";
+      box.style.cssText =
+        "position:fixed;left:0;right:0;top:0;z-index:99999;padding:14px 20px;background:#A52A2A;" +
+        "color:#fff;font:13px/1.6 Montserrat,sans-serif;text-align:center";
+
+      var details = window.__adminErrors.length
+        ? "<br><strong>Erro encontrado:</strong> " + window.__adminErrors.join(" | ")
+        : "";
+
+      box.innerHTML =
+        "<strong>O painel não conseguiu carregar.</strong> " + prefix +
+        "<br>Confira se estes 5 arquivos estão na MESMA pasta (admin) e com estes nomes exatos: " +
+        "script.js, supabase.js, produtos-admin.js, admin-loja.js, admin-extra.js. " +
+        "Abra pelo Live Server (nunca com duplo clique)." + details;
+
+      document.body.prepend(box);
+    }
+
+    setTimeout(function () { showAdminBanner(""); }, 4000);
+  </script>
+
+  <script type="module" src="script.js"
+          onerror="showAdminBanner('Um dos arquivos não foi encontrado ou tem erro de digitação.')"></script>
+</body>
+</html>
