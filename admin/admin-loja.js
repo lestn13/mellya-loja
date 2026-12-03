@@ -599,7 +599,7 @@ function orderCard(order, reload) {
       h(
         "li",
         { class: "ad-order-line" },
-        h("span", { text: `${item.quantidade}× ${item.nome}${item.tamanho ? ` (${item.tamanho})` : ""}` }),
+        h("span", { text: `${item.quantidade}× ${item.nome}${[item.cor, item.tamanho].filter(Boolean).length ? ` (${[item.cor, item.tamanho].filter(Boolean).join(", ")})` : ""}` }),
         h("span", { text: money(item.preco * item.quantidade) })
       )
     );
@@ -810,105 +810,398 @@ async function renderClientes() {
 // ==========================================
 // CUPONS
 // ==========================================
+const CAMPOS_CUPOM = [
+  { path: "codigo", label: "Código (o cliente digita)", tipo: "text" },
+  {
+    path: "tipo",
+    label: "Tipo de desconto",
+    tipo: "select",
+    opcoes: [
+      { valor: "percentual", rotulo: "Porcentagem (%)" },
+      { valor: "valor", rotulo: "Valor fixo (R$)" },
+      { valor: "frete_gratis", rotulo: "Frete grátis" }
+    ]
+  },
+  { path: "valor", label: "Valor do desconto (% ou R$)", tipo: "number", min: 0, step: 0.01, dica: "Ignorado no frete grátis." },
+  { path: "minimo", label: "Compra mínima (R$)", tipo: "number", min: 0, step: 0.01, dica: "0 = sem mínimo." },
+  { path: "desconto_maximo", label: "Desconto máximo em R$ (só para %)", tipo: "number", min: 0, step: 0.01, dica: "0 = sem limite." },
+  { path: "inicio", label: "Começa em", tipo: "date", dica: "Vazio = já vale." },
+  { path: "validade", label: "Vale até", tipo: "date", dica: "Vazio = não expira." },
+  { path: "limite_total", label: "Limite de usos no total", tipo: "number", min: 0, dica: "0 = ilimitado." },
+  { path: "limite_por_cliente", label: "Limite de usos por cliente", tipo: "number", min: 0, dica: "1 = cada cliente usa uma vez. 0 = ilimitado." },
+  {
+    path: "destino",
+    label: "Quem pode usar",
+    tipo: "select",
+    wide: true,
+    opcoes: [
+      { valor: "todos", rotulo: "Qualquer pessoa que tenha o código" },
+      { valor: "conta", rotulo: "Só clientes com conta na loja" },
+      { valor: "primeira_compra", rotulo: "Só quem nunca comprou (primeira compra)" },
+      { valor: "especificos", rotulo: "Só clientes específicos (e-mails abaixo)" },
+      { valor: "avaliadores", rotulo: "Só quem avaliou uma peça (liberado quando a avaliação for aprovada)" }
+    ]
+  },
+  { path: "emails", label: "E-mails liberados (um por linha) — só para 'clientes específicos'", tipo: "textarea", wide: true },
+  { path: "ativo", label: "Cupom ativo", tipo: "checkbox" }
+];
+
+const CAMPOS_CUPOM_VISUAL = [
+  { path: "titulo", label: "Título do cartão", tipo: "text", dica: "Ex.: 10% de desconto na sua primeira compra" },
+  { path: "descricao", label: "Texto do cartão", tipo: "textarea", wide: true },
+  { path: "texto_botao", label: "Texto do botão", tipo: "text" },
+  { path: "cor_fundo", label: "Cor do cartão", tipo: "color" },
+  { path: "cor_texto", label: "Cor das letras", tipo: "color" },
+  { path: "cor_botao", label: "Cor do botão", tipo: "color" },
+  { path: "flutuante", label: "Mostrar flutuando na loja para o cliente resgatar", tipo: "checkbox" },
+  {
+    path: "posicao",
+    label: "Onde aparece na tela",
+    tipo: "select",
+    opcoes: [
+      { valor: "inferior-esquerda", rotulo: "Embaixo, à esquerda" },
+      { valor: "inferior-centro", rotulo: "Embaixo, no centro" },
+      { valor: "inferior-direita", rotulo: "Embaixo, à direita" },
+      { valor: "superior-esquerda", rotulo: "No alto, à esquerda" },
+      { valor: "superior-centro", rotulo: "No alto, no centro" },
+      { valor: "superior-direita", rotulo: "No alto, à direita" },
+      { valor: "centro", rotulo: "No meio da tela (janela)" }
+    ]
+  },
+  { path: "atraso_s", label: "Aparece depois de (segundos)", tipo: "number", min: 0, max: 120 }
+];
+
+const COUPON_DESTINOS = {
+  todos: "Qualquer pessoa",
+  conta: "Clientes com conta",
+  primeira_compra: "Primeira compra",
+  especificos: "Clientes específicos",
+  avaliadores: "Quem avaliou uma peça"
+};
+
+function couponDefaults() {
+  return {
+    codigo: "", tipo: "percentual", valor: 10, minimo: 0, desconto_maximo: 0,
+    inicio: "", validade: "", limite_total: 0, limite_por_cliente: 1,
+    destino: "todos", emails: [], ativo: true,
+    titulo: "", descricao: "", texto_botao: "Resgatar cupom",
+    cor_fundo: "#350C0D", cor_texto: "#FFFFFF", cor_botao: "#C6A15B",
+    flutuante: false, posicao: "inferior-esquerda", atraso_s: 3
+  };
+}
+
+function couponSummary(c) {
+  const what =
+    c.tipo === "percentual" ? `${Number(c.valor)}% de desconto`
+    : c.tipo === "valor" ? `${money(c.valor)} de desconto`
+    : "Frete grátis";
+
+  return [
+    what,
+    COUPON_DESTINOS[c.destino] || c.destino,
+    Number(c.minimo) > 0 ? `mínimo ${money(c.minimo)}` : null,
+    Number(c.limite_por_cliente) > 0 ? `${c.limite_por_cliente} uso(s) por cliente` : null,
+    c.validade ? `até ${new Date(c.validade + "T12:00:00").toLocaleDateString("pt-BR")}` : "sem validade"
+  ].filter(Boolean).join(" · ");
+}
+
 async function renderCupons() {
   const page = $("#cupons");
 
   page.innerHTML = "";
-  page.append(heading("Cupons e ofertas", "Crie códigos de desconto para suas clientes usarem no checkout."));
+  page.append(heading("Cupons e ofertas", "Crie cupons, escolha quem pode usar, personalize o cartão e mostre flutuando na loja para o cliente resgatar."));
 
-  const { data, error } = await supabase.from("cupons").select("*").order("criado_em", { ascending: false });
+  const [couponsResult, usesResult] = await Promise.all([
+    supabase.from("cupons").select("*").order("criado_em", { ascending: false }),
+    supabase.from("cupom_usos").select("cupom_id")
+  ]);
 
-  if (error) {
+  if (couponsResult.error) {
     page.append(sqlError());
     return;
   }
 
-  const code = h("input", { type: "text", maxlength: "30", required: true, placeholder: "Ex.: BEMVINDA10" });
-  const type = h("select", {}, h("option", { value: "percentual", text: "Porcentagem (%)" }), h("option", { value: "valor", text: "Valor fixo (R$)" }));
-  const value = h("input", { type: "number", min: "0", step: "0.01", required: true, placeholder: "10" });
-  const minimum = h("input", { type: "number", min: "0", step: "0.01", value: "0" });
-  const expires = h("input", { type: "date" });
+  const usos = {};
 
-  const field = (label, input, hint) =>
-    h("label", { class: "ad-field" }, h("span", { text: label }), input, hint ? h("small", { text: hint }) : null);
+  (usesResult.data || []).forEach(u => { usos[u.cupom_id] = (usos[u.cupom_id] || 0) + 1; });
 
-  const form = h(
-    "form",
-    { class: "ad-card" },
-    h("h3", { text: "Novo cupom" }),
-    h(
-      "div",
-      { class: "ad-grid" },
-      field("Código", code, "A cliente digita este código."),
-      field("Tipo de desconto", type),
-      field("Valor do desconto", value),
-      field("Compra mínima (R$)", minimum, "0 = sem mínimo."),
-      field("Validade", expires, "Deixe vazio para não expirar.")
-    ),
-    h("div", { class: "ad-savebar" }, h("button", { class: "ad-btn ad-btn-primary", type: "submit", text: "+ Criar cupom" }))
-  );
+  const coupons = couponsResult.data || [];
+  const formBox = h("div", {});
+  const listBox = h("div", { class: "ad-card" });
 
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
+  page.append(h("div", { class: "ad-stack" }, formBox, listBox));
 
-    const { error: insertError } = await supabase.from("cupons").insert({
-      codigo: code.value.trim().toUpperCase(),
-      tipo: type.value,
-      valor: Number(value.value) || 0,
-      minimo: Number(minimum.value) || 0,
-      validade: expires.value || null
+  // ---------- formulário (novo ou edição) ----------
+  function buildForm(existing) {
+    formBox.innerHTML = "";
+
+    const base = existing ? { ...couponDefaults(), ...existing } : couponDefaults();
+
+    base.emails = Array.isArray(base.emails) ? base.emails.join("\n") : "";
+    base.inicio = base.inicio || "";
+    base.validade = base.validade || "";
+
+    const getters = {};
+    const grid1 = h("div", { class: "ad-grid" });
+    const grid2 = h("div", { class: "ad-grid" });
+
+    CAMPOS_CUPOM.forEach(campo => grid1.append(renderField(campo, base[campo.path], getters)));
+    CAMPOS_CUPOM_VISUAL.forEach(campo => grid2.append(renderField(campo, base[campo.path], getters)));
+
+    // prévia do cartão
+    const preview = h("div", {
+      style: "margin-top:14px;padding:18px 20px;border-radius:14px;max-width:340px;font-size:12px;line-height:1.6"
     });
 
-    if (insertError) {
-      toast(insertError.code === "23505" ? "Esse código já existe." : "Não foi possível criar o cupom.", false);
-      return;
+    function updatePreview() {
+      const value = (path) => (getters[path] ? getters[path]() : "");
+
+      preview.style.background = value("cor_fundo") || "#350C0D";
+      preview.style.color = value("cor_texto") || "#fff";
+      preview.innerHTML = "";
+
+      preview.append(
+        h("strong", { style: "display:block;font-size:15px;margin-bottom:4px", text: value("titulo") || "Cupom para você" }),
+        h("div", { style: "opacity:.9;margin-bottom:12px;white-space:pre-line", text: value("descricao") || "O texto do cupom aparece aqui." }),
+        h("span", {
+          style: `display:inline-block;padding:9px 16px;border-radius:6px;font-size:11px;font-weight:600;background:${value("cor_botao") || "#C6A15B"};color:${value("cor_fundo") || "#350C0D"}`,
+          text: value("texto_botao") || "Resgatar cupom"
+        })
+      );
     }
 
-    toast("Cupom criado!");
-    renderCupons();
-  });
-
-  const list = h("div", { class: "ad-card" }, h("h3", { text: "Seus cupons" }));
-
-  if (!data.length) list.append(h("p", { class: "ad-empty", text: "Nenhum cupom criado ainda." }));
-
-  data.forEach(coupon => {
-    const label =
-      coupon.tipo === "percentual" ? `${Number(coupon.valor)}% de desconto` : `${money(coupon.valor)} de desconto`;
-
-    const details = [
-      label,
-      Number(coupon.minimo) > 0 ? `mínimo ${money(coupon.minimo)}` : null,
-      coupon.validade ? `válido até ${new Date(coupon.validade + "T12:00:00").toLocaleDateString("pt-BR")}` : "sem validade"
-    ].filter(Boolean).join(" · ");
-
-    const toggle = h("button", { class: "ad-btn ad-btn-ghost ad-btn-small", type: "button", text: coupon.ativo ? "Desativar" : "Ativar" });
-    const remove = h("button", { class: "ad-btn ad-btn-danger ad-btn-small", type: "button", text: "Excluir" });
-
-    toggle.addEventListener("click", async () => {
-      await supabase.from("cupons").update({ ativo: !coupon.ativo }).eq("id", coupon.id);
-      renderCupons();
-    });
-
-    remove.addEventListener("click", async () => {
-      if (!confirm(`Excluir o cupom ${coupon.codigo}?`)) return;
-
-      await supabase.from("cupons").delete().eq("id", coupon.id);
-      renderCupons();
-    });
-
-    list.append(
-      h(
-        "div",
-        { class: "ad-row ad-row-cupom" },
-        h("div", {}, h("strong", { text: coupon.codigo }), h("small", { text: details })),
-        h("span", { class: `ad-badge ${coupon.ativo ? "pago" : "cancelado"}`, text: coupon.ativo ? "Ativo" : "Inativo" }),
-        h("div", { class: "ad-row-actions" }, toggle, remove)
-      )
+    const card = h(
+      "form",
+      { class: "ad-card" },
+      h("h3", { text: existing ? `Editar cupom ${existing.codigo}` : "Novo cupom" }),
+      h("p", { class: "ad-help", text: "Regras do cupom" }),
+      grid1,
+      h("h3", { text: "Cartão do cupom (como o cliente vê)", style: "margin-top:20px" }),
+      h("p", { class: "ad-help", text: "Personalize o texto e as cores. Se ligar 'flutuando', o cartão aparece na loja no lugar escolhido, com um botão para resgatar." }),
+      grid2,
+      h("p", { class: "ad-help", style: "margin-top:14px", text: "Prévia:" }),
+      preview
     );
-  });
 
-  page.append(h("div", { class: "ad-stack" }, form, list));
+    card.addEventListener("input", updatePreview);
+    card.addEventListener("change", updatePreview);
+
+    const save = h("button", { class: "ad-btn ad-btn-primary", type: "submit", text: existing ? "Salvar alterações" : "+ Criar cupom" });
+    const bar = h("div", { class: "ad-savebar" });
+
+    if (existing) {
+      const cancel = h("button", { class: "ad-btn ad-btn-ghost", type: "button", text: "Cancelar edição" });
+
+      cancel.addEventListener("click", () => buildForm(null));
+      bar.append(cancel);
+    }
+
+    bar.append(save);
+    card.append(bar);
+
+    card.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      const get = (path) => getters[path]();
+      const text = (path) => String(get(path) || "").trim();
+
+      const payload = {
+        codigo: text("codigo").toUpperCase(),
+        tipo: get("tipo"),
+        valor: Number(get("valor")) || 0,
+        minimo: Number(get("minimo")) || 0,
+        desconto_maximo: Number(get("desconto_maximo")) || 0,
+        inicio: text("inicio") || null,
+        validade: text("validade") || null,
+        limite_total: Number(get("limite_total")) || 0,
+        limite_por_cliente: Number(get("limite_por_cliente")) || 0,
+        destino: get("destino"),
+        emails: text("emails").split(/[\n,;]+/).map(e => e.trim().toLowerCase()).filter(Boolean),
+        ativo: Boolean(get("ativo")),
+        titulo: text("titulo") || null,
+        descricao: text("descricao") || null,
+        texto_botao: text("texto_botao") || "Resgatar cupom",
+        cor_fundo: get("cor_fundo"),
+        cor_texto: get("cor_texto"),
+        cor_botao: get("cor_botao"),
+        flutuante: Boolean(get("flutuante")),
+        posicao: get("posicao"),
+        atraso_s: Number(get("atraso_s")) || 0
+      };
+
+      if (!payload.codigo) {
+        toast("Digite o código do cupom.", false);
+        return;
+      }
+
+      if (payload.destino === "especificos" && payload.emails.length === 0) {
+        toast("Escreva ao menos um e-mail para o cupom de clientes específicos.", false);
+        return;
+      }
+
+      save.disabled = true;
+
+      const result = existing
+        ? await supabase.from("cupons").update(payload).eq("id", existing.id)
+        : await supabase.from("cupons").insert(payload);
+
+      save.disabled = false;
+
+      if (result.error) {
+        console.error(result.error);
+        toast(result.error.code === "23505" ? "Esse código já existe." : "Não foi possível salvar. Rode o SQL mais recente no Supabase.", false);
+        return;
+      }
+
+      toast(existing ? "Cupom atualizado!" : "Cupom criado!");
+      renderCupons();
+    });
+
+    formBox.append(card);
+    updatePreview();
+  }
+
+  // ---------- lista ----------
+  function couponLink(code) {
+    return new URL(`../index.html?cupom=${encodeURIComponent(code)}`, location.href).href;
+  }
+
+  function drawList() {
+    listBox.innerHTML = "";
+    listBox.append(h("h3", { text: "Seus cupons" }));
+
+    if (!coupons.length) listBox.append(h("p", { class: "ad-empty", text: "Nenhum cupom criado ainda." }));
+
+    coupons.forEach(coupon => {
+      const edit = h("button", { class: "ad-btn ad-btn-ghost ad-btn-small", type: "button", text: "Editar" });
+      const toggle = h("button", { class: "ad-btn ad-btn-ghost ad-btn-small", type: "button", text: coupon.ativo ? "Desativar" : "Ativar" });
+      const copy = h("button", { class: "ad-btn ad-btn-ghost ad-btn-small", type: "button", text: "Copiar link" });
+      const send = h("button", { class: "ad-btn ad-btn-primary ad-btn-small", type: "button", text: "Mandar para um cliente" });
+      const remove = h("button", { class: "ad-btn ad-btn-danger ad-btn-small", type: "button", text: "Excluir" });
+
+      edit.addEventListener("click", () => {
+        buildForm(coupon);
+        formBox.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+
+      toggle.addEventListener("click", async () => {
+        await supabase.from("cupons").update({ ativo: !coupon.ativo }).eq("id", coupon.id);
+        renderCupons();
+      });
+
+      copy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(couponLink(coupon.codigo));
+          toast("Link copiado! Quem abrir já recebe o cupom salvo.");
+        } catch {
+          prompt("Copie o link:", couponLink(coupon.codigo));
+        }
+      });
+
+      remove.addEventListener("click", async () => {
+        if (!confirm(`Excluir o cupom ${coupon.codigo}?`)) return;
+
+        await supabase.from("cupons").delete().eq("id", coupon.id);
+        renderCupons();
+      });
+
+      const sendBox = h("div", { class: "ad-oextra", hidden: true, style: "margin:10px 0 0" });
+
+      send.addEventListener("click", async () => {
+        sendBox.hidden = !sendBox.hidden;
+
+        if (sendBox.hidden || sendBox.dataset.ready) return;
+
+        sendBox.dataset.ready = "1";
+
+        // clientes que já compraram
+        const { data: orders } = await supabase
+          .from("pedidos")
+          .select("cliente_nome,cliente_email,cliente_telefone")
+          .order("criado_em", { ascending: false });
+
+        const people = new Map();
+
+        (orders || []).forEach(o => {
+          const key = String(o.cliente_email).toLowerCase();
+
+          if (!people.has(key)) people.set(key, { nome: o.cliente_nome, email: key, telefone: o.cliente_telefone });
+        });
+
+        const select = h("select", { class: "ad-input" }, h("option", { value: "", text: "Escolha uma cliente que já comprou..." }));
+
+        [...people.values()].forEach((p, index) => {
+          select.append(h("option", { value: String(index), text: `${p.nome} — ${p.telefone}` }));
+        });
+
+        const list = [...people.values()];
+        const phone = h("input", { class: "ad-input", type: "text", placeholder: "ou digite o WhatsApp (com DDD)" });
+        const email = h("input", { class: "ad-input", type: "text", placeholder: "E-mail da cliente (se o cupom for de clientes específicos)" });
+        const name = h("input", { class: "ad-input", type: "text", placeholder: "Nome (opcional)" });
+
+        select.addEventListener("change", () => {
+          const person = list[Number(select.value)];
+
+          if (!person) return;
+
+          phone.value = person.telefone;
+          email.value = person.email;
+          name.value = person.nome;
+        });
+
+        const go = h("button", { class: "ad-btn ad-btn-primary ad-btn-small", type: "button", text: "Abrir WhatsApp com o cupom" });
+
+        go.addEventListener("click", async () => {
+          const first = (name.value.trim().split(" ")[0]) || "";
+          const text =
+            `Olá${first ? ", " + first : ""}! Separei um cupom especial para você na Mellya: ` +
+            `${coupon.titulo || coupon.codigo}. Para usar é só abrir este link: ${couponLink(coupon.codigo)}`;
+
+          const link = whatsappFor(phone.value, text);
+
+          if (!link) {
+            toast("Escolha uma cliente ou digite o WhatsApp.", false);
+            return;
+          }
+
+          // cupom de clientes específicos: libera o e-mail dela
+          if (coupon.destino === "especificos" && email.value.trim()) {
+            const emails = new Set([...(coupon.emails || []), email.value.trim().toLowerCase()]);
+
+            coupon.emails = [...emails];
+            await supabase.from("cupons").update({ emails: coupon.emails }).eq("id", coupon.id);
+            toast("E-mail liberado para este cupom.");
+          }
+
+          window.open(link, "_blank", "noopener");
+        });
+
+        sendBox.append(select, name, phone, email, go);
+      });
+
+      listBox.append(
+        h(
+          "div",
+          { class: "ad-oitem" },
+          h(
+            "div",
+            { class: "ad-inline", style: "justify-content:space-between" },
+            h("div", {},
+              h("strong", { text: coupon.codigo }),
+              h("small", { style: "display:block;color:#8B7C79;font-size:11px;margin-top:3px", text: couponSummary(coupon) }),
+              h("small", { style: "display:block;color:#8B7C79;font-size:10px;margin-top:2px", text: `${usos[coupon.id] || 0} uso(s)${coupon.limite_total > 0 ? ` de ${coupon.limite_total}` : ""}${coupon.flutuante ? " · aparece flutuando na loja" : ""}` })
+            ),
+            h("span", { class: `ad-badge ${coupon.ativo ? "pago" : "cancelado"}`, text: coupon.ativo ? "Ativo" : "Inativo" })
+          ),
+          h("div", { class: "ad-row-actions", style: "margin-top:10px" }, edit, toggle, copy, send, remove),
+          sendBox
+        )
+      );
+    });
+  }
+
+  buildForm(null);
+  drawList();
 }
 
 // ==========================================
@@ -973,6 +1266,7 @@ const DEFAULTS = {
     mercadopago_ativo: false,
     pix_direto: true
   },
+  avaliacoes: { ativo: true, aprovacao_automatica: false },
   frete: {
     modo: "fixo",
     cep_origem: "",
@@ -1087,6 +1381,14 @@ const GRUPOS_CONFIG = [
     ]
   },
   {
+    titulo: "Avaliações dos clientes",
+    ajuda: "Os clientes (com conta) avaliam cada peça com estrelas, comentário, foto e vídeo. Por segurança, cada avaliação só aparece na loja depois que você aprova na aba Avaliações.",
+    campos: [
+      { path: "avaliacoes.ativo", label: "Mostrar avaliações nas páginas dos produtos", tipo: "checkbox" },
+      { path: "avaliacoes.aprovacao_automatica", label: "Aprovar automaticamente (sem eu conferir antes)", tipo: "checkbox" }
+    ]
+  },
+  {
     titulo: "Frete",
     ajuda: "Modo 'fixo': um valor único para todas. Modo 'superfrete': calcula pelo CEP da cliente com o SuperFrete (precisa da função calcular-frete e do token no Supabase).",
     campos: [
@@ -1168,7 +1470,7 @@ function renderField(campo, value, getters) {
 
   wrap.append(label);
 
-  if (campo.tipo === "text" || campo.tipo === "number") {
+  if (campo.tipo === "text" || campo.tipo === "number" || campo.tipo === "date") {
     const input = h("input", {
       type: campo.tipo,
       value: value ?? "",

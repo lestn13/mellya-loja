@@ -275,6 +275,7 @@ const pageNames = {
   pedidos: "Pedidos",
   clientes: "Clientes",
   mensagens: "Mensagens",
+  avaliacoes: "Avaliações",
   editor: "Personalizar loja",
   menu: "Menu e botões",
   blocos: "Blocos e mídias",
@@ -339,4 +340,5 @@ if (moduleErrors.length > 0) {
   document.body.appendChild(banner);
 }
 
+document.getElementById("admin-load-error")?.remove();
 window.__adminOk = true;

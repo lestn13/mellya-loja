@@ -188,12 +188,20 @@ function cartSubtotal(cart) {
 // ==========================================
 // SACOLA
 // ==========================================
+// Texto da variação: " (Dourado, 16)"
+function variantText(item) {
+    const parts = [item.cor, item.tamanho].filter(Boolean);
+
+    return parts.length ? ` (${parts.join(", ")})` : "";
+}
+
 export function addToCart(item) {
     const cart = getCart();
 
     const existing = cart.find(line =>
         line.id === item.id &&
-        (line.tamanho || null) === (item.tamanho || null)
+        (line.tamanho || null) === (item.tamanho || null) &&
+        (line.cor || null) === (item.cor || null)
     );
 
     const have = existing ? existing.quantidade : 0;
@@ -309,6 +317,7 @@ function renderCart() {
                     "div",
                     { class: "cart-info" },
                     h("strong", { text: item.nome }),
+                    item.cor ? h("small", { text: `Cor: ${item.cor}` }) : null,
                     item.tamanho ? h("small", { text: `Tamanho: ${item.tamanho}` }) : null,
                     h("span", { text: money(item.preco * item.quantidade) }),
                     qty
@@ -363,7 +372,7 @@ function renderCart() {
     );
 
     const resume = cart
-        .map(i => `- ${i.quantidade}x ${i.nome}${i.tamanho ? ` (tam. ${i.tamanho})` : ""}`)
+        .map(i => `- ${i.quantidade}x ${i.nome}${variantText(i)}`)
         .join("\n");
 
     const message = messageButton(
@@ -552,6 +561,9 @@ async function copyText(text, button) {
 // ==========================================
 // Valor do frete agora (null = cliente ainda não escolheu)
 function currentFrete(subtotal, desconto) {
+    // cupom de frete grátis
+    if (state.cupom && state.cupom.freteGratis) return 0;
+
     const gratis = Number(settings.pagamento.frete_gratis_acima) || 0;
 
     if (settings.frete?.modo === "superfrete") {
@@ -575,7 +587,7 @@ function renderSummary() {
     cart.forEach(item => {
         box.append(
             sumLine(
-                `${item.quantidade}× ${item.nome}${item.tamanho ? ` (${item.tamanho})` : ""}`,
+                `${item.quantidade}× ${item.nome}${variantText(item)}`,
                 money(item.preco * item.quantidade)
             )
         );
@@ -870,13 +882,33 @@ function buildCheckout() {
             message.className = "co-coupon-msg bad";
             message.textContent = (data && data.mensagem) || "Cupom inválido ou expirado.";
         } else {
-            state.cupom = { codigo: code, desconto: Number(data.desconto) };
+            state.cupom = {
+                codigo: code,
+                desconto: Number(data.desconto) || 0,
+                freteGratis: Boolean(data.frete_gratis)
+            };
             message.className = "co-coupon-msg ok";
-            message.textContent = `Cupom aplicado: -${money(data.desconto)}`;
+            message.textContent = state.cupom.freteGratis
+                ? "Cupom aplicado: frete grátis!"
+                : `Cupom aplicado: -${money(data.desconto)}`;
         }
 
         renderSummary();
     });
+
+    // Cupom já resgatado na loja (ou vindo de um link): aplica sozinho
+    let savedCoupon = "";
+
+    try {
+        savedCoupon = localStorage.getItem("mellya_cupom") || "";
+    } catch {
+        savedCoupon = "";
+    }
+
+    if (savedCoupon) {
+        $("#co-cupom").value = savedCoupon;
+        $("#co-cupom-btn").click();
+    }
 
     $("#co-form").addEventListener("submit", submitOrder);
 }
@@ -923,6 +955,7 @@ async function submitOrder(event) {
         p_itens: cart.map(item => ({
             id: item.id,
             tamanho: item.tamanho,
+            cor: item.cor || null,
             quantidade: item.quantidade
         })),
         p_cupom: state.cupom ? state.cupom.codigo : null,
@@ -942,6 +975,15 @@ async function submitOrder(event) {
     write(CART_KEY, []);
     updateBadges();
     document.dispatchEvent(new CustomEvent("sacola:mudou"));
+
+    // o cupom foi usado: tira do "guardado"
+    if (state.cupom) {
+        try {
+            localStorage.removeItem("mellya_cupom");
+        } catch {
+            // ignora
+        }
+    }
 
     await showConfirmation(data, customer);
 }
@@ -1249,7 +1291,7 @@ function renderTrackResult(box, order, email = "") {
     (order.itens || []).forEach(item => {
         items.append(
             sumLine(
-                `${item.quantidade}× ${item.nome}${item.tamanho ? ` (${item.tamanho})` : ""}`,
+                `${item.quantidade}× ${item.nome}${variantText(item)}`,
                 money(item.preco * item.quantidade)
             )
         );

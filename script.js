@@ -5,6 +5,7 @@ import { renderSections } from "./secoes.js";
 import { initCarrinho, isFavorite, toggleFavorite } from "./carrinho.js";
 import "./conta.js";
 import "./chat.js";
+import "./cupom-flutuante.js";
 import { h, money, isVideo } from "./util.js";
 
 // ==========================================
@@ -246,6 +247,7 @@ async function main() {
     showPaymentNotice(params);
 
     window.__mellyaOk = true;
+    document.querySelector(".load-error")?.remove();
 }
 
 main();

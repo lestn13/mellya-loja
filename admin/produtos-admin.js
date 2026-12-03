@@ -173,6 +173,23 @@ productStyle.textContent = `
   line-height: 1.5;
 }
 
+.color-options {
+  display: flex;
+  gap: 22px;
+  margin-bottom: 8px;
+}
+
+.color-check {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 !important;
+}
+
+.color-check input {
+  width: auto !important;
+}
+
 .form-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -342,6 +359,17 @@ productModal.innerHTML = `
       <p class="form-hint">
         Separe por vírgula. Deixe vazio se a peça tem tamanho único.
         O cliente só poderá escolher entre os tamanhos que você digitar.
+      </p>
+
+      <label>Cores disponíveis (o cliente escolhe na hora de comprar)</label>
+      <div class="color-options">
+        <label class="color-check"><input type="checkbox" id="color-gold"> Dourado</label>
+        <label class="color-check"><input type="checkbox" id="color-silver"> Prata</label>
+      </div>
+      <input id="product-colors-extra" type="text"
+        placeholder="Outras cores (separe por vírgula). Ex.: Rosé, Preto">
+      <p class="form-hint">
+        Marque as cores que esta peça tem. Deixe tudo vazio se ela tem uma cor só.
       </p>
 
       <label for="product-images">Galeria de fotos e vídeos</label>
@@ -560,6 +588,14 @@ function openProductForm(product = null) {
   document.getElementById("product-category").value = product?.categoria || "";
   document.getElementById("product-sizes").value =
     Array.isArray(product?.tamanhos) ? product.tamanhos.join(", ") : "";
+  const productColors = Array.isArray(product?.cores) ? product.cores : [];
+
+  document.getElementById("color-gold").checked = productColors.includes("Dourado");
+  document.getElementById("color-silver").checked = productColors.includes("Prata");
+  document.getElementById("product-colors-extra").value = productColors
+    .filter(color => color !== "Dourado" && color !== "Prata")
+    .join(", ");
+
   document.getElementById("product-active").checked =
     product ? product.ativo !== false : true;
 
@@ -679,6 +715,12 @@ async function loadProducts() {
       info.appendChild(sizes);
     }
 
+    if (Array.isArray(product.cores) && product.cores.length) {
+      const colors = document.createElement("p");
+      colors.textContent = `Cores: ${product.cores.join(", ")}`;
+      info.appendChild(colors);
+    }
+
     const photos = Array.isArray(product.imagens) ? product.imagens.length : 0;
 
     if (photos > 1) {
@@ -743,6 +785,12 @@ productForm.addEventListener("submit", async (event) => {
     const tamanhos = parseSizes(document.getElementById("product-sizes").value);
     const ativo = document.getElementById("product-active").checked;
 
+    const cores = [...new Set([
+      ...(document.getElementById("color-gold").checked ? ["Dourado"] : []),
+      ...(document.getElementById("color-silver").checked ? ["Prata"] : []),
+      ...parseSizes(document.getElementById("product-colors-extra").value)
+    ])];
+
     if (!nome || !Number.isFinite(preco) || preco < 0 ||
         !Number.isInteger(estoque) || estoque < 0) {
       alert("Confira o nome, o preço e a quantidade em estoque.");
@@ -790,6 +838,7 @@ productForm.addEventListener("submit", async (event) => {
       estoque,
       categoria,
       tamanhos,
+      cores,
       imagens: finalUrls,
       imagem_url: finalUrls.find(url => !isVideoUrl(url)) || null,
       ativo
@@ -811,7 +860,7 @@ productForm.addEventListener("submit", async (event) => {
 
   } catch (error) {
     console.error("Erro ao salvar produto:", error);
-    alert("Não foi possível salvar. Confira as permissões do Supabase e se as colunas 'tamanhos' e 'imagens' foram criadas.");
+    alert("Não foi possível salvar. Confira as permissões do Supabase e se as colunas 'tamanhos', 'cores' e 'imagens' foram criadas (rode o supabase-parte3.sql).");
   } finally {
     saveButton.disabled = false;
     saveButton.textContent = "Salvar produto";

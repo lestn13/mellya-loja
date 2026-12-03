@@ -746,10 +746,186 @@ async function renderBlocos() {
 }
 
 // ==========================================
+// AVALIAÇÕES (aprovar, recusar ou excluir)
+// ==========================================
+const reviewStyle = document.createElement("style");
+
+reviewStyle.textContent = `
+.ad-rv { background:#fff; border:1px solid var(--line, #EEE7E1); border-radius:10px; padding:18px; }
+.ad-rv-head { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin-bottom:8px; font-size:12px; }
+.ad-rv-head .stars { color:#C6A15B; letter-spacing:2px; }
+.ad-rv-head small { color:#8B7C79; }
+.ad-rv p { font-size:12px; line-height:1.7; white-space:pre-wrap; margin:6px 0; }
+.ad-rv-media { display:flex; flex-wrap:wrap; gap:10px; margin:10px 0; }
+.ad-rv-media img { width:96px; height:96px; object-fit:cover; border-radius:6px; border:1px solid #E5DCD4; cursor:pointer; }
+.ad-rv-media video { width:190px; border-radius:6px; background:#000; }
+.ad-rv-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+`;
+
+document.head.appendChild(reviewStyle);
+
+const REVIEW_STATUS = { pendente: "Aguardando aprovação", aprovada: "Aprovada", recusada: "Recusada" };
+
+const isVideoLink = (url) => /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(String(url || ""));
+
+async function updateReviewBadge() {
+  const badge = $("#rev-badge");
+
+  if (!badge) return;
+
+  const { count, error } = await supabase
+    .from("avaliacoes")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "pendente");
+
+  if (error) return;
+
+  badge.textContent = count || 0;
+  badge.hidden = !count;
+}
+
+async function renderAvaliacoes() {
+  const page = $("#avaliacoes");
+
+  page.innerHTML = "";
+  page.append(
+    heading("Avaliações", "Aprove, recuse ou exclua as avaliações enviadas pelos clientes. Só as aprovadas aparecem na loja.")
+  );
+
+  const filter = h(
+    "select",
+    { class: "ad-input" },
+    h("option", { value: "pendente", text: "Aguardando aprovação" }),
+    h("option", { value: "aprovada", text: "Aprovadas" }),
+    h("option", { value: "recusada", text: "Recusadas" }),
+    h("option", { value: "", text: "Todas" })
+  );
+
+  const refresh = h("button", { class: "ad-btn ad-btn-ghost", type: "button", text: "Atualizar" });
+  const box = h("div", { class: "ad-stack" });
+
+  page.append(h("div", { class: "ad-toolbar" }, filter, refresh), box);
+
+  async function load() {
+    box.innerHTML = "";
+
+    let query = supabase
+      .from("avaliacoes")
+      .select("*")
+      .order("criado_em", { ascending: false })
+      .limit(200);
+
+    if (filter.value) query = query.eq("status", filter.value);
+
+    const [reviews, products] = await Promise.all([query, supabase.from("produtos").select("id,nome")]);
+
+    if (reviews.error) {
+      box.append(sqlError());
+      return;
+    }
+
+    const names = new Map((products.data || []).map(p => [String(p.id), p.nome]));
+
+    if (!reviews.data.length) {
+      box.append(h("div", { class: "ad-card ad-empty", text: "Nenhuma avaliação por aqui." }));
+      return;
+    }
+
+    reviews.data.forEach(review => {
+      const media = h("div", { class: "ad-rv-media" });
+
+      (review.midias || []).forEach(url => {
+        if (isVideoLink(url)) {
+          media.append(h("video", { src: url, controls: true, preload: "metadata", playsinline: true }));
+        } else {
+          const img = h("img", { src: url, alt: "" });
+
+          img.addEventListener("click", () => window.open(url, "_blank", "noopener"));
+          media.append(img);
+        }
+      });
+
+      const approve = h("button", { class: "ad-btn ad-btn-primary ad-btn-small", type: "button", text: "Aprovar" });
+      const refuse = h("button", { class: "ad-btn ad-btn-ghost ad-btn-small", type: "button", text: "Recusar" });
+      const remove = h("button", { class: "ad-btn ad-btn-danger ad-btn-small", type: "button", text: "Excluir" });
+
+      const setStatus = async (status) => {
+        const { error } = await supabase.from("avaliacoes").update({ status }).eq("id", review.id);
+
+        if (error) {
+          toast("Não foi possível atualizar.", false);
+          return;
+        }
+
+        toast(status === "aprovada" ? "Avaliação aprovada! Já aparece na loja." : "Avaliação recusada.");
+        load();
+        updateReviewBadge();
+      };
+
+      approve.addEventListener("click", () => setStatus("aprovada"));
+      refuse.addEventListener("click", () => setStatus("recusada"));
+
+      remove.addEventListener("click", async () => {
+        if (!confirm("Excluir esta avaliação e as fotos/vídeos dela?")) return;
+
+        const paths = (review.midias || [])
+          .map(url => decodeURIComponent(String(url).split("/avaliacoes/")[1] || ""))
+          .filter(Boolean);
+
+        if (paths.length) await supabase.storage.from("avaliacoes").remove(paths);
+
+        const { error } = await supabase.from("avaliacoes").delete().eq("id", review.id);
+
+        if (error) {
+          toast("Não foi possível excluir.", false);
+          return;
+        }
+
+        toast("Avaliação excluída.");
+        load();
+        updateReviewBadge();
+      });
+
+      const actions = h("div", { class: "ad-rv-actions" });
+
+      if (review.status !== "aprovada") actions.append(approve);
+      if (review.status !== "recusada") actions.append(refuse);
+
+      actions.append(remove);
+
+      box.append(
+        h(
+          "article",
+          { class: "ad-rv" },
+          h(
+            "div",
+            { class: "ad-rv-head" },
+            h("span", { class: "stars", text: "★".repeat(review.nota) + "☆".repeat(5 - review.nota) }),
+            h("strong", { text: review.nome }),
+            review.compra_verificada ? h("span", { class: "ad-badge pago", text: "Compra verificada" }) : null,
+            h("span", { class: `ad-badge ${review.status === "aprovada" ? "pago" : review.status === "recusada" ? "cancelado" : "aguardando_pagamento"}`, text: REVIEW_STATUS[review.status] }),
+            h("small", { text: `${names.get(String(review.produto_id)) || "Produto"} · ${dateBR(review.criado_em)}` })
+          ),
+          review.comentario ? h("p", { text: review.comentario }) : null,
+          media,
+          actions
+        )
+      );
+    });
+  }
+
+  filter.addEventListener("change", load);
+  refresh.addEventListener("click", load);
+
+  load();
+}
+
+// ==========================================
 // ABRIR CADA ÁREA
 // ==========================================
 const LOADERS = {
   mensagens: renderMensagens,
+  avaliacoes: renderAvaliacoes,
   menu: renderMenu,
   blocos: renderBlocos
 };
@@ -767,11 +943,17 @@ document.querySelectorAll("[data-go]").forEach(button => hook(button, button.dat
 
 // Número de mensagens novas no menu
 supabase.auth.onAuthStateChange((event, session) => {
-  if (session) setTimeout(updateBadge, 0);
+  if (session) {
+    setTimeout(updateBadge, 0);
+    setTimeout(updateReviewBadge, 0);
+  }
 });
 
 setInterval(() => {
   supabase.auth.getSession().then(({ data }) => {
-    if (data.session) updateBadge();
+    if (data.session) {
+      updateBadge();
+      updateReviewBadge();
+    }
   });
 }, 30000);

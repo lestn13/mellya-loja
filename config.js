@@ -105,6 +105,10 @@ export const DEFAULTS = {
         mercadopago_ativo: false,
         pix_direto: true
     },
+    avaliacoes: {
+        ativo: true,
+        aprovacao_automatica: false
+    },
     frete: {
         modo: "fixo",
         cep_origem: "",

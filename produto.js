@@ -11,14 +11,27 @@ import {
 } from "./carrinho.js";
 import "./conta.js";
 import "./chat.js";
+import "./cupom-flutuante.js";
 import { h, money, isVideo } from "./util.js";
+import { renderReviews } from "./avaliacoes.js";
 
 const root = document.getElementById("produto-root");
+
+// Bolinha de cor ao lado do nome (dourado e prata têm cor própria)
+function swatchClass(name) {
+    const text = String(name || "").toLowerCase();
+
+    if (text.includes("dour")) return "gold";
+    if (text.includes("prat")) return "silver";
+
+    return "other";
+}
 
 let product = null;
 let media = [];
 let mediaIndex = 0;
 let selectedSize = null;
+let selectedColor = null;
 let quantity = 1;
 
 // Fotos e vídeos do produto, na ordem que você montou no painel
@@ -49,6 +62,7 @@ function render() {
     const stock = Number(product.estoque) || 0;
     const soldOut = stock <= 0;
     const sizes = Array.isArray(product.tamanhos) ? product.tamanhos : [];
+    const colors = Array.isArray(product.cores) ? product.cores : [];
 
     // ---------- GALERIA ----------
     const stage = h("div", { class: "pp-stage" });
@@ -167,8 +181,34 @@ function render() {
         sizeBox.append(button);
     });
 
-    // Coloca na sacola (valida o tamanho)
+    const colorBox = h("div", { class: "pm-colors" });
+
+    colors.forEach(color => {
+        const button = h(
+            "button",
+            { type: "button" },
+            h("span", { class: `pm-swatch ${swatchClass(color)}` }),
+            color
+        );
+
+        button.addEventListener("click", () => {
+            selectedColor = color;
+            colorBox.querySelectorAll("button").forEach(b => {
+                b.classList.toggle("active", b === button);
+            });
+            error.textContent = "";
+        });
+
+        colorBox.append(button);
+    });
+
+    // Coloca na sacola (valida a cor e o tamanho)
     function addCurrent() {
+        if (colors.length > 0 && !selectedColor) {
+            error.textContent = "Escolha uma cor para continuar.";
+            return false;
+        }
+
         if (sizes.length > 0 && !selectedSize) {
             error.textContent = "Escolha um tamanho para continuar.";
             return false;
@@ -179,6 +219,7 @@ function render() {
             nome: product.nome,
             preco: Number(product.preco),
             tamanho: selectedSize,
+            cor: selectedColor,
             quantidade: quantity,
             imagem: media.find(url => !isVideo(url)) || null,
             estoque: stock
@@ -239,6 +280,9 @@ function render() {
         ? "Produto esgotado"
         : `${stock} ${stock === 1 ? "unidade disponível" : "unidades disponíveis"}`;
 
+    // Nota média (aparece depois que as avaliações carregam)
+    const ratingLink = h("a", { class: "pp-rating", href: "#avaliacoes", hidden: true });
+
     const info = h("div", { class: "pp-info" });
 
     if (product.categoria) info.append(h("span", { class: "pm-category", text: product.categoria }));
@@ -246,8 +290,15 @@ function render() {
     info.append(
         h("h1", { text: product.nome }),
         h("p", { class: "pm-price", text: money(product.preco) }),
+        ratingLink,
         h("p", { class: `pp-stock${soldOut ? " out" : ""}`, text: stockText })
     );
+
+    if (colors.length > 0) {
+        info.append(
+            h("div", { class: "pm-field" }, h("span", { class: "pm-label", text: "Cor" }), colorBox)
+        );
+    }
 
     if (sizes.length > 0) {
         info.append(
@@ -297,6 +348,21 @@ function render() {
 
     show(0);
 
+    // Avaliações dos clientes, logo abaixo das informações do produto
+    const reviewsBox = h("section", { class: "pp-reviews", id: "avaliacoes" });
+
+    root.append(reviewsBox);
+
+    renderReviews(reviewsBox, product, {
+        onSummary: ({ media, total }) => {
+            if (!total) return;
+
+            ratingLink.hidden = false;
+            ratingLink.textContent =
+                `${"★".repeat(Math.round(media))}${"☆".repeat(5 - Math.round(media))}  ${String(media).replace(".", ",")} (${total})`;
+        }
+    });
+
     document.addEventListener("keydown", (event) => {
         if (media.length < 2) return;
         if (event.target.matches("input, textarea")) return;
@@ -323,6 +389,7 @@ async function main() {
     if (!id) {
         notFound();
         window.__mellyaOk = true;
+    document.querySelector(".load-error")?.remove();
         return;
     }
 
@@ -341,6 +408,7 @@ async function main() {
     }
 
     window.__mellyaOk = true;
+    document.querySelector(".load-error")?.remove();
 }
 
 main();
