@@ -277,6 +277,7 @@ const pageNames = {
   mensagens: "Mensagens",
   avaliacoes: "Avaliações",
   editor: "Personalizar loja",
+  celular: "Ver e editar no celular",
   menu: "Menu e botões",
   blocos: "Blocos e mídias",
   cupons: "Cupons e ofertas",

@@ -9,6 +9,7 @@ const PERFIL_KEY = "mellya_perfil";
 const STATUS = {
     aguardando_pagamento: "Aguardando pagamento",
     pago: "Pagamento confirmado",
+    pronto_retirada: "Pronto para retirada",
     preparando: "Preparando",
     enviado: "Enviado",
     entregue: "Entregue",

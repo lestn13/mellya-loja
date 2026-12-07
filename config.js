@@ -71,6 +71,7 @@ export const DEFAULTS = {
     imagens: {
         logo: "",
         hero_fundo: "",
+        hero_fundo_mobile: "",
         hero_esq: "",
         hero_dir: ""
     },
@@ -80,6 +81,11 @@ export const DEFAULTS = {
         sobre_altura: 60,
         colunas: 4,
         mostrar_faixa: true,
+        mobile_menu: "linha",
+        mobile_logo_altura: 46,
+        mobile_hero_altura: 300,
+        mobile_colunas: 2,
+        mobile_esconder_faixa: false,
         menu: MENU_PADRAO,
         icones: ICONES_PADRAO,
         secoes: SECOES_PADRAO
@@ -108,6 +114,15 @@ export const DEFAULTS = {
     avaliacoes: {
         ativo: true,
         aprovacao_automatica: false
+    },
+    retirada: {
+        ativa: false,
+        titulo: "Retirar na loja",
+        endereco: "",
+        horario: "",
+        instrucoes: "Combine o dia e o horário da retirada pelo WhatsApp.",
+        cidades: "",
+        ceps: ""
     },
     frete: {
         modo: "fixo",
@@ -262,6 +277,11 @@ export function applySettings() {
     root.setProperty("--about-pad", `${Number(s.layout.sobre_altura) || 60}px`);
     root.setProperty("--grid-cols", String(Number(s.layout.colunas) || 4));
 
+    // Celular
+    root.setProperty("--m-logo-height", `${Number(s.layout.mobile_logo_altura) || 46}px`);
+    root.setProperty("--m-hero-height", `${Number(s.layout.mobile_hero_altura) || 300}px`);
+    root.setProperty("--m-cols", String(Number(s.layout.mobile_colunas) === 1 ? 1 : 2));
+
     // Textos simples
     document.querySelectorAll("[data-conf]").forEach(node => {
         const value = getPath(s, node.dataset.conf);
@@ -308,6 +328,8 @@ export function applySettings() {
     if (announcement) {
         announcement.hidden =
             !s.layout.mostrar_faixa || String(s.textos.faixa).trim() === "";
+
+        announcement.classList.toggle("hide-mobile", Boolean(s.layout.mobile_esconder_faixa));
     }
 
     // Links do rodapé

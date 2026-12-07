@@ -190,7 +190,7 @@ async function renderMensagens() {
   const threadBox = h(
     "div",
     { class: "ad-card ad-chat-thread" },
-    h("p", { class: "ad-empty", text: "Escolha uma conversa ao lado." })
+    h("p", { class: "ad-empty", text: "Escolha uma conversa da lista." })
   );
 
   page.append(h("div", { class: "ad-chat" }, listBox, threadBox));
@@ -353,7 +353,23 @@ async function renderMensagens() {
 // ==========================================
 // LISTA COM ORDEM (▲ ▼), MOSTRAR/ESCONDER E EXCLUIR
 // ==========================================
-function orderList(items, { removable = () => false, dica = () => "", extra = null, lockLabel = () => false } = {}) {
+// Caixinhas para esconder um botão ou seção só no celular ou só no computador
+function visibilityExtras(item) {
+  const onPhone = h("input", { type: "checkbox", checked: Boolean(item.esconder_celular) });
+  const onDesktop = h("input", { type: "checkbox", checked: Boolean(item.esconder_computador) });
+
+  onPhone.addEventListener("change", () => { item.esconder_celular = onPhone.checked; });
+  onDesktop.addEventListener("change", () => { item.esconder_computador = onDesktop.checked; });
+
+  return h(
+    "div",
+    { class: "ad-oextra", style: "font-size:11px;gap:18px" },
+    h("label", { class: "ad-inline", style: "gap:6px" }, onPhone, "Esconder no celular"),
+    h("label", { class: "ad-inline", style: "gap:6px" }, onDesktop, "Esconder no computador")
+  );
+}
+
+function orderList(items, { removable = () => false, dica = () => "", extra = null, lockLabel = () => false, rowExtra = null } = {}) {
   const box = h("div", {});
 
   function draw() {
@@ -420,6 +436,8 @@ function orderList(items, { removable = () => false, dica = () => "", extra = nu
       const hint = dica(item);
 
       if (hint) wrapper.append(h("div", { class: "ad-odica", text: hint }));
+
+      if (rowExtra) wrapper.append(rowExtra(item));
 
       if (item.tipo === "link") {
         const url = h("input", {
@@ -488,11 +506,13 @@ async function renderMenu() {
   const icones = clone(Array.isArray(dados.layout.icones) && dados.layout.icones.length ? dados.layout.icones : ICONES_PADRAO);
 
   const menuList = orderList(menu, {
+    rowExtra: visibilityExtras,
     removable: item => item.tipo === "link",
     dica: item => (DICAS[item.id] ? `Este botão ${DICAS[item.id]}.` : "Botão com link criado por você.")
   });
 
   const iconList = orderList(icones, {
+    rowExtra: visibilityExtras,
     dica: item => (DICAS[item.id] ? `Ícone: ${DICAS[item.id]}.` : "")
   });
 
@@ -663,6 +683,7 @@ async function renderBlocos() {
   sections.filter(item => item.tipo === "bloco").forEach(buildEditor);
 
   const list = orderList(sections, {
+    rowExtra: visibilityExtras,
     removable: item => item.tipo === "bloco",
     lockLabel: item => item.tipo !== "bloco",
     dica: item => (item.tipo === "bloco" ? "Bloco criado por você (edite mais abaixo)." : `Seção fixa da loja: ${DICAS[item.id === "sobre" ? "sobre_secao" : item.id] || ""}.`),
@@ -921,10 +942,146 @@ async function renderAvaliacoes() {
 }
 
 // ==========================================
+// VER E EDITAR NO CELULAR
+// ==========================================
+const GRUPOS_CELULAR = [
+  {
+    titulo: "Menu e tamanhos no celular",
+    ajuda: "Estas opções valem só para telas de celular. A prévia ao lado mostra como a cliente vê.",
+    campos: [
+      {
+        path: "layout.mobile_menu",
+        label: "Como fica o menu no celular",
+        tipo: "select",
+        opcoes: [
+          { valor: "linha", rotulo: "Em linha, embaixo da logo" },
+          { valor: "botao", rotulo: "Botão ☰ que abre o menu" }
+        ]
+      },
+      { path: "layout.mobile_logo_altura", label: "Altura da logo no celular (px)", tipo: "number", min: 24, max: 100 },
+      { path: "layout.mobile_hero_altura", label: "Altura do banner no celular (px)", tipo: "number", min: 120, max: 700 },
+      {
+        path: "layout.mobile_colunas",
+        label: "Joias por linha no celular",
+        tipo: "select",
+        opcoes: [
+          { valor: "1", rotulo: "1 joia por linha (maior)" },
+          { valor: "2", rotulo: "2 joias por linha" }
+        ]
+      },
+      { path: "layout.mobile_esconder_faixa", label: "Esconder a faixa do topo no celular", tipo: "checkbox" }
+    ]
+  },
+  {
+    titulo: "Banner só para o celular",
+    ajuda: "Se você enviar uma foto ou vídeo aqui, o celular mostra esta em vez da do computador. Imagens mais altas (em pé) ficam melhores no celular. Se deixar vazio, usa a mesma do computador.",
+    campos: [
+      { path: "imagens.hero_fundo_mobile", label: "Foto ou vídeo do banner no celular", tipo: "image", video: true }
+    ]
+  }
+];
+
+async function renderCelular() {
+  const page = $("#celular");
+
+  page.innerHTML = "";
+  page.append(
+    heading("Ver e editar no celular", "Veja como a loja fica no celular e mude o que for preciso. Clique em Salvar para atualizar a prévia.")
+  );
+
+  let dados;
+
+  try {
+    dados = await loadSettings();
+  } catch {
+    page.append(sqlError());
+    return;
+  }
+
+  const getters = {};
+  const forms = h("div", { class: "ad-stack" });
+
+  GRUPOS_CELULAR.forEach(grupo => {
+    const grid = h("div", { class: "ad-grid" });
+
+    grupo.campos.forEach(campo => grid.append(renderField(campo, getPath(dados, campo.path), getters)));
+
+    forms.append(
+      h("section", { class: "ad-card" },
+        h("h3", { text: grupo.titulo }),
+        grupo.ajuda ? h("p", { class: "ad-help", text: grupo.ajuda }) : null,
+        grid
+      )
+    );
+  });
+
+  forms.append(
+    h("section", { class: "ad-card" },
+      h("h3", { text: "Esconder só no celular" }),
+      h("p", {
+        class: "ad-help",
+        text: "Para esconder um botão do menu ou uma seção da página inicial apenas no celular, vá em 'Menu e botões' ou 'Blocos e mídias' e marque 'Esconder no celular'."
+      })
+    )
+  );
+
+  const iframe = h("iframe", { src: "../index.html", title: "Prévia da loja no celular" });
+  const reload = h("button", { class: "ad-btn ad-btn-ghost", type: "button", text: "Atualizar prévia" });
+  const open = h("a", { class: "ad-btn ad-btn-ghost", href: "../index.html", target: "_blank", rel: "noopener", text: "Abrir a loja" });
+
+  function reloadPreview() {
+    try {
+      iframe.contentWindow.location.reload();
+    } catch {
+      iframe.src = "../index.html";
+    }
+  }
+
+  reload.addEventListener("click", reloadPreview);
+
+  const preview = h(
+    "div",
+    { class: "ad-phone-box" },
+    h("p", { class: "ad-help", text: "Prévia: como a cliente vê no celular" }),
+    h("div", { class: "ad-phone" }, iframe),
+    h("div", { class: "ad-toolbar", style: "justify-content:center;margin-top:12px" }, reload, open)
+  );
+
+  const save = h("button", { class: "ad-btn ad-btn-primary", type: "button", text: "Salvar alterações" });
+
+  save.addEventListener("click", async () => {
+    save.disabled = true;
+
+    try {
+      const values = {};
+
+      for (const [path, getter] of Object.entries(getters)) values[path] = await getter();
+
+      const ok = await saveSettingsPatch(next => {
+        for (const [path, value] of Object.entries(values)) setPath(next, path, value);
+      }, save);
+
+      if (ok) setTimeout(reloadPreview, 400);
+    } catch (error) {
+      console.error(error);
+      toast("Não foi possível enviar o arquivo ou salvar.", false);
+    } finally {
+      save.disabled = false;
+    }
+  });
+
+  page.append(
+    h("div", { class: "ad-celular" }, forms, preview),
+    h("div", { class: "ad-savebar" }, save)
+  );
+}
+
+// ==========================================
 // ABRIR CADA ÁREA
 // ==========================================
 const LOADERS = {
   mensagens: renderMensagens,
+  celular: renderCelular,
   avaliacoes: renderAvaliacoes,
   menu: renderMenu,
   blocos: renderBlocos
@@ -957,3 +1114,182 @@ setInterval(() => {
     }
   });
 }, 30000);
+
+
+// ==========================================
+// PAINEL NO CELULAR (menu ☰, botões grandes, formulários em uma coluna)
+// ==========================================
+const mobileStyle = document.createElement("style");
+
+mobileStyle.textContent = `
+.ad-celular {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: 20px;
+  align-items: start;
+}
+
+.ad-phone-box { position: sticky; top: 16px; }
+
+.ad-phone {
+  width: 390px;
+  max-width: 100%;
+  height: 760px;
+  margin: 0 auto;
+  border: 10px solid #1F1F1F;
+  border-radius: 36px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .25);
+}
+
+.ad-phone iframe { width: 100%; height: 100%; border: 0; }
+
+.admin-menu-toggle { display: none; }
+.admin-backdrop { display: none; }
+
+@media (max-width: 1100px) {
+  .ad-celular { grid-template-columns: 1fr; }
+  .ad-phone-box { position: static; }
+  .ad-phone { height: 640px; }
+}
+
+@media (max-width: 800px) {
+  body { overflow-x: hidden; }
+
+  .admin-menu-toggle {
+    display: flex;
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 1300;
+    width: 46px;
+    height: 46px;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 12px;
+    background: #350C0D;
+    color: #fff;
+    font-size: 22px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
+  }
+
+  .admin-layout { display: block !important; }
+
+  .admin-layout .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 280px !important;
+    min-width: 0 !important;
+    height: 100vh;
+    min-height: 100vh !important;
+    z-index: 1250;
+    padding: 24px 16px !important;
+    overflow-y: auto;
+    transform: translateX(-105%);
+    transition: transform .25s ease;
+  }
+
+  .admin-layout.menu-open .sidebar { transform: none; }
+
+  .admin-layout.menu-open .admin-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    background: rgba(0, 0, 0, .5);
+  }
+
+  .admin-layout .menu-label,
+  .admin-layout .sidebar-bottom { display: block !important; }
+
+  .admin-layout .menu {
+    display: grid !important;
+    overflow: visible !important;
+    margin-top: 0 !important;
+  }
+
+  .admin-layout .menu-item {
+    width: 100%;
+    flex: none !important;
+    padding: 14px 13px !important;
+  }
+
+  .admin-layout .menu-item span { font-size: 13px !important; }
+
+  .main-content { padding: 0 14px 28px !important; }
+
+  .topbar {
+    min-height: 74px !important;
+    padding-left: 58px;
+    margin-bottom: 20px !important;
+  }
+
+  .topbar h1 { font-size: 24px !important; }
+
+  .admin-profile { display: flex !important; }
+  .admin-profile > div:nth-child(2) { display: none; }
+
+  .section-heading {
+    flex-direction: column;
+    align-items: flex-start !important;
+  }
+
+  .ad-grid { grid-template-columns: 1fr; }
+
+  .ad-field input,
+  .ad-field select,
+  .ad-field textarea,
+  .ad-input,
+  .product-form-card input,
+  .product-form-card textarea,
+  .login-card input { font-size: 16px !important; }
+
+  .ad-btn { min-height: 42px; }
+  .ad-savebar .ad-btn { flex: 1 1 auto; }
+  .ad-toolbar .ad-input { max-width: none; width: 100%; }
+
+  .product-modal { padding: 0 !important; }
+
+  .product-form-card {
+    max-height: 100vh !important;
+    height: 100vh;
+    border-radius: 0 !important;
+  }
+}
+`;
+
+document.head.appendChild(mobileStyle);
+
+(function setupMobileMenu() {
+  const layout = document.querySelector(".admin-layout");
+
+  if (!layout) return;
+
+  const toggle = h("button", {
+    class: "admin-menu-toggle",
+    type: "button",
+    "aria-label": "Abrir menu",
+    text: "☰"
+  });
+
+  const backdrop = h("div", { class: "admin-backdrop" });
+
+  const setOpen = (open) => {
+    layout.classList.toggle("menu-open", open);
+    toggle.textContent = open ? "✕" : "☰";
+  };
+
+  toggle.addEventListener("click", () => setOpen(!layout.classList.contains("menu-open")));
+  backdrop.addEventListener("click", () => setOpen(false));
+
+  // escolher uma área fecha o menu
+  layout.querySelectorAll(".menu-item, .quick-card").forEach(item => {
+    item.addEventListener("click", () => setOpen(false));
+  });
+
+  layout.append(toggle, backdrop);
+})();

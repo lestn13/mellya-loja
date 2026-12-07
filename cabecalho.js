@@ -160,6 +160,14 @@ function buildIcon(item) {
 // ==========================================
 // MONTAR O CABEÇALHO
 // ==========================================
+// Esconder um botão no celular e/ou no computador (escolhido no painel)
+function applyVisibility(node, item) {
+    if (!node) return;
+
+    node.classList.toggle("hide-mobile", Boolean(item.esconder_celular));
+    node.classList.toggle("hide-desktop", Boolean(item.esconder_computador));
+}
+
 export function renderHeader() {
     const nav = document.getElementById("site-nav");
     const actions = document.getElementById("site-actions");
@@ -184,6 +192,8 @@ export function renderHeader() {
         .forEach(item => {
             const node = buildNavItem(item);
 
+            applyVisibility(node, item);
+
             if (node) nav.append(node);
         });
 
@@ -192,8 +202,30 @@ export function renderHeader() {
         .forEach(item => {
             const node = buildIcon(item);
 
+            applyVisibility(node, item);
+
             if (node) actions.append(node);
         });
+
+    // Menu do celular: em linha ou botão ☰
+    const header = document.getElementById("site-header");
+
+    if (header) {
+        header.classList.toggle("menu-botao", settings.layout.mobile_menu === "botao");
+
+        if (!document.getElementById("menu-toggle")) {
+            header.prepend(
+                h("button", {
+                    id: "menu-toggle",
+                    class: "menu-toggle",
+                    type: "button",
+                    "aria-label": "Abrir menu",
+                    "aria-expanded": "false",
+                    text: "☰"
+                })
+            );
+        }
+    }
 
     document.dispatchEvent(new CustomEvent("mellya:cabecalho"));
 }
@@ -233,6 +265,18 @@ export async function loadMenuCategories() {
 // ==========================================
 // CLIQUES (valem mesmo depois do menu ser remontado)
 // ==========================================
+function closeMobileNav() {
+    const header = document.getElementById("site-header");
+    const toggle = document.getElementById("menu-toggle");
+
+    header?.classList.remove("nav-open");
+
+    if (toggle) {
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.textContent = "☰";
+    }
+}
+
 function closeMenus() {
     document.getElementById("collections-options")?.setAttribute("hidden", "");
     document.getElementById("collections-button")?.setAttribute("aria-expanded", "false");
@@ -250,6 +294,20 @@ function chooseCategory(name) {
 }
 
 document.addEventListener("click", (event) => {
+    const menuToggle = event.target.closest("#menu-toggle");
+
+    if (menuToggle) {
+        const header = document.getElementById("site-header");
+        const open = header.classList.toggle("nav-open");
+
+        menuToggle.setAttribute("aria-expanded", String(open));
+        menuToggle.textContent = open ? "✕" : "☰";
+        return;
+    }
+
+    // tocar num link do menu fecha o menu do celular
+    if (event.target.closest(".navigation a, .navigation .nav-button")) closeMobileNav();
+
     const actionButton = event.target.closest("[data-action]");
 
     if (actionButton) {

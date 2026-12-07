@@ -524,6 +524,7 @@ const STATUS = {
   aguardando_pagamento: "Aguardando pagamento",
   pago: "Pagamento confirmado",
   preparando: "Preparando",
+  pronto_retirada: "Pronto para retirada",
   enviado: "Enviado",
   entregue: "Entregue",
   cancelado: "Cancelado"
@@ -643,7 +644,12 @@ function orderCard(order, reload) {
         h("p", { text: `${order.cliente_nome} · ${order.cliente_email} · ${order.cliente_telefone}` }),
         chat ? h("a", { class: "ad-btn ad-btn-ghost ad-btn-small", href: chat, target: "_blank", rel: "noopener", text: "Conversar no WhatsApp" }) : null,
         h("h4", { text: "Entrega", style: "margin-top:14px" }),
-        ...addressText.map(line => h("p", { text: line })),
+        ...(order.entrega_tipo === "retirada"
+          ? [
+              h("p", { text: "RETIRADA NO LOCAL (o cliente vem buscar)" }),
+              h("p", { text: `CEP ${address.cep || ""} · ${address.cidade || ""}` })
+            ]
+          : addressText.map(line => h("p", { text: line }))),
         order.observacao ? h("p", { text: `Obs.: ${order.observacao}` }) : null
       ),
       h(
@@ -1247,8 +1253,20 @@ const DEFAULTS = {
     chat: "#350C0D"
   },
   fontes: { titulos: "Cormorant Garamond", textos: "Jost" },
-  imagens: { logo: "", hero_fundo: "", hero_esq: "", hero_dir: "" },
-  layout: { logo_altura: 64, hero_altura: 460, sobre_altura: 60, colunas: 4, mostrar_faixa: true },
+  imagens: { logo: "", hero_fundo: "", hero_fundo_mobile: "", hero_esq: "", hero_dir: "" },
+  layout: {
+    logo_altura: 64, hero_altura: 460, sobre_altura: 60, colunas: 4, mostrar_faixa: true,
+    mobile_menu: "linha", mobile_logo_altura: 46, mobile_hero_altura: 300, mobile_colunas: 2, mobile_esconder_faixa: false
+  },
+  retirada: {
+    ativa: false,
+    titulo: "Retirar na loja",
+    endereco: "",
+    horario: "",
+    instrucoes: "Combine o dia e o horário da retirada pelo WhatsApp.",
+    cidades: "",
+    ceps: ""
+  },
   contato: { whatsapp: "", instagram: "", email: "" },
   chat: {
     ativo: true,
@@ -1389,6 +1407,19 @@ const GRUPOS_CONFIG = [
     ]
   },
   {
+    titulo: "Retirada no local (para clientes que moram perto)",
+    ajuda: "Quando ligado, o cliente que mora perto escolhe entre receber em casa ou retirar com você, sem pagar frete. Se deixar cidades e CEPs vazios, todos os clientes veem a opção.",
+    campos: [
+      { path: "retirada.ativa", label: "Oferecer retirada no local", tipo: "checkbox" },
+      { path: "retirada.titulo", label: "Nome da opção", tipo: "text", dica: "Ex.: Retirar na loja / Retirar com a Letícia" },
+      { path: "retirada.endereco", label: "Endereço da retirada", tipo: "textarea", wide: true },
+      { path: "retirada.horario", label: "Dias e horários", tipo: "text", dica: "Ex.: Seg a sex, das 14h às 18h" },
+      { path: "retirada.instrucoes", label: "Instruções para o cliente", tipo: "textarea", wide: true },
+      { path: "retirada.cidades", label: "Quem pode retirar: cidades (uma por linha)", tipo: "textarea", wide: true, dica: "Escreva como aparece no endereço, ex.: Salvador, Lauro de Freitas. Vazio = não restringe por cidade." },
+      { path: "retirada.ceps", label: "Quem pode retirar: começo do CEP", tipo: "text", wide: true, dica: "Ex.: 40, 41 libera CEPs que começam com 40 e 41 (Salvador). Vazio = não restringe por CEP." }
+    ]
+  },
+  {
     titulo: "Frete",
     ajuda: "Modo 'fixo': um valor único para todas. Modo 'superfrete': calcula pelo CEP da cliente com o SuperFrete (precisa da função calcular-frete e do token no Supabase).",
     campos: [
@@ -1503,7 +1534,7 @@ function renderField(campo, value, getters) {
     );
 
     getters[campo.path] = () =>
-      campo.path === "layout.colunas" ? Number(input.value) : input.value;
+      ["layout.colunas", "layout.mobile_colunas"].includes(campo.path) ? Number(input.value) : input.value;
 
     wrap.append(input);
   } else if (campo.tipo === "color") {
