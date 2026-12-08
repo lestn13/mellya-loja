@@ -1381,7 +1381,7 @@ a.card-buy {
     }
 
     .hero {
-        min-height: var(--m-hero-height, 120px);
+        min-height: var(--m-hero-height, 300px);
     }
 
     /* menu com botão ☰ */
