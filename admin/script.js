@@ -281,7 +281,8 @@ const pageNames = {
   menu: "Menu e botões",
   blocos: "Blocos e mídias",
   cupons: "Cupons e ofertas",
-  configuracoes: "Configurações"
+  configuracoes: "Configurações",
+  diagnostico: "Testar frete e pagamento"
 };
 
 function openPage(pageId) {

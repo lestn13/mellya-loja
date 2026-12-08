@@ -1077,10 +1077,226 @@ async function renderCelular() {
 }
 
 // ==========================================
+// TESTAR FRETE E PAGAMENTO
+// ==========================================
+const diagStyle = document.createElement("style");
+
+diagStyle.textContent = `
+.ad-diag-line { display:flex; gap:12px; align-items:flex-start; padding:10px 0; border-bottom:1px solid #F3ECE6; font-size:12px; }
+.ad-diag-line:last-child { border-bottom:0; }
+.ad-diag-line > span { width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; font-weight:700; color:#fff; }
+.ad-diag-line.ok > span { background:#2F6B40; }
+.ad-diag-line.bad > span { background:#A52A2A; }
+.ad-diag-line small { display:block; margin-top:3px; color:#7A5555; line-height:1.5; }
+`;
+
+document.head.appendChild(diagStyle);
+
+function diagLine(ok, title, hint) {
+  return h(
+    "div",
+    { class: `ad-diag-line ${ok ? "ok" : "bad"}` },
+    h("span", { text: ok ? "✓" : "✗" }),
+    h("div", {}, h("strong", { text: title }), hint ? h("small", { text: hint }) : null)
+  );
+}
+
+// Lê o erro de uma função do Supabase (status e mensagem)
+async function readFunctionError(error) {
+  let status = null;
+  let message = "";
+
+  try {
+    status = error.context.status;
+  } catch {
+    status = null;
+  }
+
+  try {
+    const body = await error.context.json();
+
+    message = body.error || body.message || body.msg || "";
+  } catch {
+    message = "";
+  }
+
+  return { status, message };
+}
+
+function explainError({ status, message }, name) {
+  const text = String(message || "");
+
+  if (status === 404 || /not found/i.test(text)) {
+    return `A função "${name}" ainda não existe no Supabase. Vá em Edge Functions → Deploy a new function → Via Editor, use exatamente o nome ${name}, cole o código e clique em Deploy.`;
+  }
+
+  if (status === 401 || /jwt/i.test(text)) {
+    return `Abra Edge Functions → ${name} → Details e DESLIGUE "Verify JWT" (Enforce JWT Verification). Salve e teste de novo.`;
+  }
+
+  if (/CEP de origem/i.test(text)) return "Preencha o CEP de origem em Configurações → SuperFrete: dados do envio e salve.";
+  if (/SUPERFRETE_TOKEN|Token do SuperFrete/i.test(text)) return "Crie o segredo SUPERFRETE_TOKEN em Edge Functions → Secrets (cole o token do SuperFrete) e o SUPERFRETE_EMAIL.";
+  if (/MP_ACCESS_TOKEN/i.test(text)) return "Crie o segredo MP_ACCESS_TOKEN em Edge Functions → Secrets (Access Token de produção do Mercado Pago).";
+  if (/SITE_URL/i.test(text)) return "Crie o segredo SITE_URL em Edge Functions → Secrets com o endereço do seu site, começando com https:// e sem a barra no final.";
+  if (/recusou o token/i.test(text)) return "Copie de novo o Access Token de PRODUÇÃO no Mercado Pago (Credenciais) e atualize o segredo MP_ACCESS_TOKEN.";
+  if (/Pedido não encontrado/i.test(text)) return "A função está no ar, mas é a versão antiga (sem o teste). Atualize o código dela com o arquivo supabase-edge-criar-pagamento.ts novo e clique em Deploy.";
+
+  if (status === 502) {
+    return "O SuperFrete recusou o pedido. Confira se o token está certo e ativo e se os CEPs são válidos. Os detalhes aparecem em Edge Functions → calcular-frete → Logs.";
+  }
+
+  if (status === null) {
+    return `Não foi possível falar com a função "${name}". Confira se o nome está idêntico e se ela foi publicada (Deploy).`;
+  }
+
+  return "Veja a mensagem acima. Se não entender, me mande esta tela.";
+}
+
+async function renderDiagnostico() {
+  const page = $("#diagnostico");
+
+  page.innerHTML = "";
+  page.append(
+    heading("Testar frete e pagamento", "Confira se o SuperFrete e o Mercado Pago estão funcionando. Cada teste mostra a mensagem exata do erro e o que fazer.")
+  );
+
+  let dados;
+
+  try {
+    dados = await loadSettings();
+  } catch {
+    page.append(sqlError());
+    return;
+  }
+
+  const cepOrigin = String(dados.frete.cep_origem || "").replace(/\D/g, "");
+
+  // 1) o que está salvo
+  const saved = h(
+    "section",
+    { class: "ad-card" },
+    h("h3", { text: "1. O que está salvo no painel" }),
+    diagLine(dados.frete.modo === "superfrete", `Frete calculado pelo SuperFrete: ${dados.frete.modo === "superfrete" ? "ligado" : "desligado (modo fixo)"}`,
+      "Em Configurações → Frete, escolha 'superfrete' e clique em Salvar."),
+    diagLine(cepOrigin.length === 8, `CEP de onde você envia: ${dados.frete.cep_origem || "vazio"}`,
+      "Preencha em Configurações → SuperFrete: dados do envio."),
+    diagLine(Boolean(dados.pagamento.mercadopago_ativo), `Mercado Pago: ${dados.pagamento.mercadopago_ativo ? "ligado" : "desligado"}`,
+      "Em Configurações → Mercado Pago, marque 'Ligar pagamento pelo Mercado Pago' e clique em Salvar."),
+    diagLine(Boolean(String(dados.pagamento.pix_chave || "").trim()), `Chave Pix direta: ${String(dados.pagamento.pix_chave || "").trim() ? "preenchida" : "vazia (opcional)"}`,
+      "Opcional. Em Configurações → Pagamento por Pix."),
+    diagLine(Boolean(String(dados.contato.whatsapp || "").replace(/\D/g, "")), `WhatsApp: ${dados.contato.whatsapp || "vazio"}`,
+      "Preencha em Configurações → Contato para aparecerem os botões de mensagem.")
+  );
+
+  // 2) testar frete
+  const cepInput = h("input", { class: "ad-input", type: "text", placeholder: "CEP de destino (ex.: 01310-100)", value: "01310100", style: "max-width:220px" });
+  const shippingButton = h("button", { class: "ad-btn ad-btn-primary", type: "button", text: "Testar frete" });
+  const shippingResult = h("div", { style: "margin-top:12px" });
+
+  shippingButton.addEventListener("click", async () => {
+    shippingButton.disabled = true;
+    shippingResult.innerHTML = "";
+    shippingResult.append(h("p", { class: "ad-help", text: "Consultando o SuperFrete..." }));
+
+    const { data, error } = await supabase.functions.invoke("calcular-frete", {
+      body: { cep: cepInput.value, quantidade: 1 }
+    });
+
+    shippingButton.disabled = false;
+    shippingResult.innerHTML = "";
+
+    if (error || !data || !Array.isArray(data.opcoes)) {
+      const info = await readFunctionError(error || {});
+
+      shippingResult.append(
+        diagLine(false, info.message || "A função não respondeu como esperado.", explainError(info, "calcular-frete"))
+      );
+      return;
+    }
+
+    shippingResult.append(diagLine(true, "SuperFrete respondeu! Estas são as opções que a cliente vê:"));
+
+    data.opcoes.forEach(option => {
+      shippingResult.append(
+        h("p", { style: "font-size:12px;margin:6px 0 0 34px", text: `${option.servico} — R$ ${Number(option.valor).toFixed(2).replace(".", ",")}${option.prazo ? " — " + option.prazo : ""}` })
+      );
+    });
+  });
+
+  const shipping = h(
+    "section",
+    { class: "ad-card" },
+    h("h3", { text: "2. Testar o frete (SuperFrete)" }),
+    h("p", { class: "ad-help", text: "Digite um CEP de destino e clique em Testar. Funciona só depois de criar a função calcular-frete e os segredos no Supabase." }),
+    h("div", { class: "ad-inline" }, cepInput, shippingButton),
+    shippingResult
+  );
+
+  // 3) testar Mercado Pago
+  const mpButton = h("button", { class: "ad-btn ad-btn-primary", type: "button", text: "Testar Mercado Pago" });
+  const hookButton = h("button", { class: "ad-btn ad-btn-ghost", type: "button", text: "Testar aviso automático (webhook)" });
+  const mpResult = h("div", { style: "margin-top:12px" });
+
+  mpButton.addEventListener("click", async () => {
+    mpButton.disabled = true;
+    mpResult.innerHTML = "";
+    mpResult.append(h("p", { class: "ad-help", text: "Falando com o Mercado Pago..." }));
+
+    const { data, error } = await supabase.functions.invoke("criar-pagamento", { body: { teste: true } });
+
+    mpButton.disabled = false;
+    mpResult.innerHTML = "";
+
+    if (error || !data || data.ok !== true) {
+      const info = await readFunctionError(error || {});
+
+      mpResult.append(
+        diagLine(false, info.message || "A função não respondeu como esperado.", explainError(info, "criar-pagamento"))
+      );
+      return;
+    }
+
+    mpResult.append(
+      diagLine(true, `Conectado ao Mercado Pago (conta: ${data.conta}).`),
+      diagLine(true, `Endereço do site configurado: ${data.site}`)
+    );
+  });
+
+  hookButton.addEventListener("click", async () => {
+    hookButton.disabled = true;
+
+    const { error } = await supabase.functions.invoke("mp-webhook", { body: {} });
+
+    hookButton.disabled = false;
+
+    if (error) {
+      const info = await readFunctionError(error);
+
+      mpResult.append(diagLine(false, "A função mp-webhook não respondeu.", explainError(info, "mp-webhook")));
+      return;
+    }
+
+    mpResult.append(diagLine(true, "A função mp-webhook está no ar e pronta para receber o aviso de pagamento."));
+  });
+
+  const mercado = h(
+    "section",
+    { class: "ad-card" },
+    h("h3", { text: "3. Testar o Mercado Pago" }),
+    h("p", { class: "ad-help", text: "Confere o token e o endereço do site, e se a função do aviso automático está no ar. Não cobra nada." }),
+    h("div", { class: "ad-inline" }, mpButton, hookButton),
+    mpResult
+  );
+
+  page.append(h("div", { class: "ad-stack" }, saved, shipping, mercado));
+}
+
+// ==========================================
 // ABRIR CADA ÁREA
 // ==========================================
 const LOADERS = {
   mensagens: renderMensagens,
+  diagnostico: renderDiagnostico,
   celular: renderCelular,
   avaliacoes: renderAvaliacoes,
   menu: renderMenu,

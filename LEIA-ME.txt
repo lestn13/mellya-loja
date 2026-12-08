@@ -4,7 +4,7 @@ MELLYA - PACOTE COMPLETO DO SITE
 2) Copie TUDO que foi extraído e cole dentro da PASTA DO SEU SITE (onde está o index.html).
 3) Escolha "Substituir os arquivos no destino".
 4) NÃO apague a pasta "imagens" nem o arquivo admin/style.css (não vêm neste pacote).
-5) No Supabase > SQL Editor, rode o arquivo supabase-parte3.sql (pode rodar de novo, é seguro):
-   cor dourado/prata + avaliações + cupons + retirada no local.
+5) No Supabase > SQL Editor, rode o arquivo supabase-parte3.sql (pode rodar de novo, é seguro).
 6) No VS Code: Controle do Código-Fonte > escreva uma mensagem > Confirmar > Sincronizar Alterações.
    O site publicado atualiza sozinho em cerca de 1 minuto.
+7) No painel: menu "Testar frete e pagamento" mostra se SuperFrete e Mercado Pago estão funcionando.

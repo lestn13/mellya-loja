@@ -26,7 +26,7 @@ const MESSAGE_ICON =
 
 let cartPanel, checkoutPanel, favPanel, trackPanel;
 
-const state = { cupom: null, frete: null, entrega: "envio" };
+const state = { cupom: null, frete: null, entrega: "envio", pagamento: null };
 
 // ==========================================
 // ARMAZENAMENTO NO NAVEGADOR
@@ -852,10 +852,79 @@ function updateDelivery() {
     });
 }
 
+// ----- Formas de pagamento disponíveis (escolhidas no painel) -----
+function paymentOptions() {
+    const pay = settings.pagamento || {};
+    const options = [];
+
+    if (pay.mercadopago_ativo) {
+        options.push({
+            value: "mercadopago",
+            title: "Cartão de crédito ou Pix (Mercado Pago)",
+            sub: "Parcele no cartão. O pagamento é confirmado automaticamente."
+        });
+    }
+
+    if (String(pay.pix_chave || "").trim() && pay.pix_direto !== false) {
+        options.push({
+            value: "pix",
+            title: "Pix direto",
+            sub: "QR Code e Pix Copia e Cola com o valor do pedido."
+        });
+    }
+
+    return options;
+}
+
+function renderPaymentChoice() {
+    const box = $("#co-pay");
+
+    if (!box) return;
+
+    const options = paymentOptions();
+
+    box.innerHTML = "";
+    box.append(h("strong", { text: "Forma de pagamento" }));
+
+    if (options.length === 0) {
+        state.pagamento = null;
+        box.append(h("span", { text: "Depois de confirmar o pedido, enviamos os dados do pagamento." }));
+        return;
+    }
+
+    if (!options.some(option => option.value === state.pagamento)) {
+        state.pagamento = options[0].value;
+    }
+
+    options.forEach(option => {
+        const input = h("input", {
+            type: "radio",
+            name: "co-pagamento",
+            value: option.value,
+            checked: state.pagamento === option.value
+        });
+
+        input.addEventListener("change", () => {
+            state.pagamento = option.value;
+        });
+
+        box.append(
+            h(
+                "label",
+                { class: "frete-option" },
+                input,
+                h("span", { class: "frete-name" }, option.title, h("small", { text: option.sub })),
+                h("span")
+            )
+        );
+    });
+}
+
 function buildCheckout() {
     state.cupom = null;
     state.frete = null;
     state.entrega = "envio";
+    state.pagamento = null;
     quoteRun++;
 
     checkoutPanel.title.textContent = "Finalizar pedido";
@@ -924,10 +993,7 @@ function buildCheckout() {
             <h3>Resumo</h3>
             <div id="co-resumo" class="co-resumo"></div>
 
-            <div class="co-pay">
-                <strong>Pagamento por Pix</strong>
-                <span>Ao confirmar, mostramos o QR Code e o Pix Copia e Cola já com o valor do pedido.</span>
-            </div>
+            <div id="co-pay" class="co-pay"></div>
 
             <p class="co-error" id="co-error"></p>
 
@@ -962,6 +1028,7 @@ function buildCheckout() {
     }
 
     renderSummary();
+    renderPaymentChoice();
 
     const help = messageButton(
         "Olá! Estou finalizando meu pedido na Mellya e tenho uma dúvida.",
@@ -1149,7 +1216,7 @@ async function submitOrder(event) {
 }
 
 // Botão de pagamento pelo Mercado Pago (cartão de crédito ou Pix automático)
-function mercadoPagoBox(numero, email) {
+function mercadoPagoBox(numero, email, second = false) {
     const error = h("p", { class: "co-error" });
 
     const button = h("button", {
@@ -1190,7 +1257,7 @@ function mercadoPagoBox(numero, email) {
     return h(
         "div",
         { class: "pix-box" },
-        h("h4", { text: "Pague pelo Mercado Pago" }),
+        h("h4", { text: second ? "Ou pague pelo Mercado Pago" : "Pague pelo Mercado Pago" }),
         h("p", {
             class: "pix-note",
             text: "Cartão de crédito (com parcelamento) ou Pix. O pagamento é confirmado automaticamente."
@@ -1227,7 +1294,9 @@ async function showConfirmation(order, customer) {
     const chave = String(pay.pix_chave || "").trim();
     const mpOn = Boolean(pay.mercadopago_ativo);
 
-    if (mpOn) body.append(mercadoPagoBox(order.numero, customer.email));
+    const pixFirst = state.pagamento === "pix";
+    const mpNode = mpOn ? mercadoPagoBox(order.numero, customer.email, pixFirst) : null;
+    let pixNode = null;
 
     if (chave && pay.pix_direto !== false) {
         const payload = pixPayload({
@@ -1250,11 +1319,11 @@ async function showConfirmation(order, customer) {
 
         copyButton.addEventListener("click", () => copyText(payload, copyButton));
 
-        body.append(
+        pixNode = (
             h(
                 "div",
                 { class: "pix-box" },
-                h("h4", { text: mpOn ? "Ou pague com Pix direto" : "Pague com Pix" }),
+                h("h4", { text: mpOn && !pixFirst ? "Ou pague com Pix direto" : "Pague com Pix" }),
                 qr ? h("img", { class: "pix-qr", src: qr, alt: "QR Code Pix" }) : null,
                 h("p", { class: "pix-value", text: money(order.total) }),
                 h("label", { class: "pix-label", text: "Pix Copia e Cola" }),
@@ -1271,6 +1340,11 @@ async function showConfirmation(order, customer) {
             })
         );
     }
+
+    // o que a cliente escolheu aparece primeiro
+    (pixFirst ? [pixNode, mpNode] : [mpNode, pixNode]).forEach(node => {
+        if (node) body.append(node);
+    });
 
     if (pay.aviso_pix) body.append(h("p", { class: "pix-note", text: pay.aviso_pix }));
 
