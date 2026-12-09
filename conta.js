@@ -9,6 +9,7 @@ const PERFIL_KEY = "mellya_perfil";
 const STATUS = {
     aguardando_pagamento: "Aguardando pagamento",
     pago: "Pagamento confirmado",
+    pronto_retirada: "Pronto para retirada",
     preparando: "Preparando",
     enviado: "Enviado",
     entregue: "Entregue",
@@ -43,6 +44,15 @@ function write(key, value) {
 
 const formatDate = (value) =>
     new Date(value).toLocaleDateString("pt-BR");
+
+// guarda texto simples (o código do cupom)
+function saveText(key, value) {
+    try {
+        localStorage.setItem(key, value);
+    } catch {
+        // navegador bloqueou o armazenamento
+    }
+}
 
 function getPanel() {
     if (!panel) panel = createPanel("Minha conta", "modal");
@@ -433,6 +443,50 @@ async function renderAccount() {
                             );
                         }
                     })
+                )
+            );
+        });
+    }
+
+    // ----- Meus cupons -----
+    const couponsBox = h("div", { class: "acc-orders" }, h("h3", { text: "Meus cupons" }));
+
+    body.append(couponsBox);
+
+    const { data: myCoupons } = await supabase.rpc("meus_cupons");
+
+    if (!Array.isArray(myCoupons) || myCoupons.length === 0) {
+        couponsBox.append(
+            h("p", {
+                class: "track-intro",
+                text: "Quando você ganhar um cupom (por exemplo, avaliando uma peça), ele aparece aqui."
+            })
+        );
+    } else {
+        myCoupons.forEach(coupon => {
+            const use = h("button", {
+                class: "btn-outline btn-small",
+                type: "button",
+                text: "Usar no pagamento"
+            });
+
+            use.addEventListener("click", () => {
+                saveText("mellya_cupom", coupon.codigo);
+                use.textContent = "Guardado ✓ (aplica no pagamento)";
+                use.disabled = true;
+            });
+
+            couponsBox.append(
+                h(
+                    "div",
+                    { class: "acc-coupon" },
+                    h("strong", { text: coupon.titulo }),
+                    coupon.descricao ? h("p", { text: coupon.descricao }) : null,
+                    h("code", { text: coupon.codigo }),
+                    coupon.validade
+                        ? h("small", { text: `Vale até ${new Date(coupon.validade + "T12:00:00").toLocaleDateString("pt-BR")}` })
+                        : null,
+                    use
                 )
             );
         });

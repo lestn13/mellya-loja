@@ -8,6 +8,7 @@ import { h, money, $, isVideo } from "./util.js";
 export const STATUS = {
     aguardando_pagamento: "Aguardando pagamento",
     pago: "Pagamento confirmado",
+    pronto_retirada: "Pronto para retirada",
     preparando: "Preparando seu pedido",
     enviado: "Enviado",
     entregue: "Entregue",
@@ -15,6 +16,7 @@ export const STATUS = {
 };
 
 const STEPS = ["aguardando_pagamento", "pago", "preparando", "enviado", "entregue"];
+const STEPS_RETIRADA = ["aguardando_pagamento", "pago", "preparando", "pronto_retirada", "entregue"];
 
 const CART_KEY = "mellya_sacola";
 const FAV_KEY = "mellya_favoritos";
@@ -24,7 +26,7 @@ const MESSAGE_ICON =
 
 let cartPanel, checkoutPanel, favPanel, trackPanel;
 
-const state = { cupom: null, frete: null };
+const state = { cupom: null, frete: null, entrega: "envio", pagamento: null };
 
 // ==========================================
 // ARMAZENAMENTO NO NAVEGADOR
@@ -188,12 +190,20 @@ function cartSubtotal(cart) {
 // ==========================================
 // SACOLA
 // ==========================================
+// Texto da variação: " (Dourado, 16)"
+function variantText(item) {
+    const parts = [item.cor, item.tamanho].filter(Boolean);
+
+    return parts.length ? ` (${parts.join(", ")})` : "";
+}
+
 export function addToCart(item) {
     const cart = getCart();
 
     const existing = cart.find(line =>
         line.id === item.id &&
-        (line.tamanho || null) === (item.tamanho || null)
+        (line.tamanho || null) === (item.tamanho || null) &&
+        (line.cor || null) === (item.cor || null)
     );
 
     const have = existing ? existing.quantidade : 0;
@@ -309,6 +319,7 @@ function renderCart() {
                     "div",
                     { class: "cart-info" },
                     h("strong", { text: item.nome }),
+                    item.cor ? h("small", { text: `Cor: ${item.cor}` }) : null,
                     item.tamanho ? h("small", { text: `Tamanho: ${item.tamanho}` }) : null,
                     h("span", { text: money(item.preco * item.quantidade) }),
                     qty
@@ -363,7 +374,7 @@ function renderCart() {
     );
 
     const resume = cart
-        .map(i => `- ${i.quantidade}x ${i.nome}${i.tamanho ? ` (tam. ${i.tamanho})` : ""}`)
+        .map(i => `- ${i.quantidade}x ${i.nome}${variantText(i)}`)
         .join("\n");
 
     const message = messageButton(
@@ -552,6 +563,12 @@ async function copyText(text, button) {
 // ==========================================
 // Valor do frete agora (null = cliente ainda não escolheu)
 function currentFrete(subtotal, desconto) {
+    // retirada no local: sem frete
+    if (state.entrega === "retirada") return 0;
+
+    // cupom de frete grátis
+    if (state.cupom && state.cupom.freteGratis) return 0;
+
     const gratis = Number(settings.pagamento.frete_gratis_acima) || 0;
 
     if (settings.frete?.modo === "superfrete") {
@@ -575,7 +592,7 @@ function renderSummary() {
     cart.forEach(item => {
         box.append(
             sumLine(
-                `${item.quantidade}× ${item.nome}${item.tamanho ? ` (${item.tamanho})` : ""}`,
+                `${item.quantidade}× ${item.nome}${variantText(item)}`,
                 money(item.preco * item.quantidade)
             )
         );
@@ -591,7 +608,10 @@ function renderSummary() {
     if (desconto > 0) box.append(sumLine("Desconto", `- ${money(desconto)}`));
 
     box.append(
-        sumLine("Frete", frete === null ? "Informe o CEP" : frete === 0 ? "Grátis" : money(frete)),
+        sumLine(
+            state.entrega === "retirada" ? "Retirada no local" : "Frete",
+            frete === null ? "Informe o CEP" : frete === 0 ? "Grátis" : money(frete)
+        ),
         sumLine("Total", money(total), "sum-total")
     );
 }
@@ -603,6 +623,11 @@ async function quoteShipping(cep) {
     const box = $("#co-frete");
 
     if (!box) return;
+
+    if (state.entrega === "retirada") {
+        box.hidden = true;
+        return;
+    }
 
     if (settings.frete?.modo !== "superfrete") {
         box.hidden = true;
@@ -692,9 +717,214 @@ async function quoteShipping(cep) {
     });
 }
 
+// ----- Retirada no local -----
+function pickupInfoBox() {
+    const cfg = settings.retirada || {};
+
+    const box = h("div", { class: "co-retirada" }, h("strong", { text: cfg.titulo || "Retirada no local" }));
+
+    if (cfg.endereco) box.append(h("p", { text: `📍 ${cfg.endereco}` }));
+    if (cfg.horario) box.append(h("p", { text: `🕒 ${cfg.horario}` }));
+    if (cfg.instrucoes) box.append(h("p", { text: cfg.instrucoes }));
+
+    return box;
+}
+
+// A cliente mora perto? (regras de cidade e CEP definidas no painel)
+function pickupEligible() {
+    const cfg = settings.retirada || {};
+
+    if (!cfg.ativa) return false;
+
+    const cities = String(cfg.cidades || "")
+        .toLowerCase()
+        .split(/[\r\n,;]+/)
+        .map(t => t.trim())
+        .filter(Boolean);
+
+    const prefixes = String(cfg.ceps || "")
+        .split(/[\s,;]+/)
+        .map(t => t.replace(/\D/g, ""))
+        .filter(Boolean);
+
+    if (cities.length === 0 && prefixes.length === 0) return true;
+
+    const cep = ($("#co-cep")?.value || "").replace(/\D/g, "");
+    const city = ($("#co-cidade")?.value || "").trim().toLowerCase();
+
+    if (city && cities.includes(city)) return true;
+
+    return prefixes.some(prefix => cep.startsWith(prefix));
+}
+
+// Ajusta a tela conforme a escolha: envio ou retirada
+function applyDeliveryMode() {
+    const pickup = state.entrega === "retirada";
+
+    ["#co-rua", "#co-numero", "#co-bairro", "#co-uf"].forEach(id => {
+        const field = $(id);
+
+        if (field) field.required = !pickup;
+    });
+
+    const info = $("#co-retirada-info");
+
+    if (info) {
+        info.innerHTML = "";
+        info.hidden = !pickup;
+
+        if (pickup) info.append(pickupInfoBox());
+    }
+
+    if (pickup) {
+        quoteRun++;
+        state.frete = null;
+
+        const shipping = $("#co-frete");
+
+        if (shipping) shipping.hidden = true;
+    } else {
+        const digits = ($("#co-cep")?.value || "").replace(/\D/g, "");
+
+        if (digits.length === 8) quoteShipping(digits);
+    }
+
+    renderSummary();
+}
+
+// Mostra ou esconde a pergunta "Como você quer receber?"
+function updateDelivery() {
+    const box = $("#co-entrega");
+
+    if (!box) return;
+
+    const cfg = settings.retirada || {};
+    const hasRules = String(cfg.cidades || "").trim() || String(cfg.ceps || "").trim();
+    const cepReady = ($("#co-cep")?.value || "").replace(/\D/g, "").length === 8;
+    const show = Boolean(cfg.ativa) && pickupEligible() && (!hasRules || cepReady);
+
+    if (!show) {
+        if (state.entrega === "retirada") {
+            state.entrega = "envio";
+            applyDeliveryMode();
+        }
+
+        box.hidden = true;
+        box.innerHTML = "";
+        box.dataset.shown = "";
+        return;
+    }
+
+    if (box.dataset.shown === "1") return;
+
+    box.dataset.shown = "1";
+    box.hidden = false;
+    box.innerHTML = "";
+    box.append(h("h4", { class: "frete-title", text: "Como você quer receber?" }));
+
+    const options = [
+        { value: "envio", title: "Receber em casa (envio)", sub: "O frete é calculado pelo seu CEP", price: "" },
+        { value: "retirada", title: cfg.titulo || "Retirar na loja", sub: cfg.endereco || "Você vem buscar o pedido", price: "Grátis" }
+    ];
+
+    options.forEach(option => {
+        const input = h("input", {
+            type: "radio",
+            name: "co-entrega",
+            value: option.value,
+            checked: state.entrega === option.value
+        });
+
+        input.addEventListener("change", () => {
+            state.entrega = option.value;
+            applyDeliveryMode();
+        });
+
+        box.append(
+            h(
+                "label",
+                { class: "frete-option" },
+                input,
+                h("span", { class: "frete-name" }, option.title, h("small", { text: option.sub })),
+                h("strong", { text: option.price })
+            )
+        );
+    });
+}
+
+// ----- Formas de pagamento disponíveis (escolhidas no painel) -----
+function paymentOptions() {
+    const pay = settings.pagamento || {};
+    const options = [];
+
+    if (pay.mercadopago_ativo) {
+        options.push({
+            value: "mercadopago",
+            title: "Cartão de crédito ou Pix (Mercado Pago)",
+            sub: "Parcele no cartão. O pagamento é confirmado automaticamente."
+        });
+    }
+
+    if (String(pay.pix_chave || "").trim() && pay.pix_direto !== false) {
+        options.push({
+            value: "pix",
+            title: "Pix direto",
+            sub: "QR Code e Pix Copia e Cola com o valor do pedido."
+        });
+    }
+
+    return options;
+}
+
+function renderPaymentChoice() {
+    const box = $("#co-pay");
+
+    if (!box) return;
+
+    const options = paymentOptions();
+
+    box.innerHTML = "";
+    box.append(h("strong", { text: "Forma de pagamento" }));
+
+    if (options.length === 0) {
+        state.pagamento = null;
+        box.append(h("span", { text: "Depois de confirmar o pedido, enviamos os dados do pagamento." }));
+        return;
+    }
+
+    if (!options.some(option => option.value === state.pagamento)) {
+        state.pagamento = options[0].value;
+    }
+
+    options.forEach(option => {
+        const input = h("input", {
+            type: "radio",
+            name: "co-pagamento",
+            value: option.value,
+            checked: state.pagamento === option.value
+        });
+
+        input.addEventListener("change", () => {
+            state.pagamento = option.value;
+        });
+
+        box.append(
+            h(
+                "label",
+                { class: "frete-option" },
+                input,
+                h("span", { class: "frete-name" }, option.title, h("small", { text: option.sub })),
+                h("span")
+            )
+        );
+    });
+}
+
 function buildCheckout() {
     state.cupom = null;
     state.frete = null;
+    state.entrega = "envio";
+    state.pagamento = null;
     quoteRun++;
 
     checkoutPanel.title.textContent = "Finalizar pedido";
@@ -745,6 +975,8 @@ function buildCheckout() {
                 </label>
             </div>
 
+            <div id="co-entrega" class="co-frete" hidden></div>
+            <div id="co-retirada-info" hidden></div>
             <div id="co-frete" class="co-frete" hidden></div>
 
             <label class="fld">Observações (opcional)
@@ -761,10 +993,7 @@ function buildCheckout() {
             <h3>Resumo</h3>
             <div id="co-resumo" class="co-resumo"></div>
 
-            <div class="co-pay">
-                <strong>Pagamento por Pix</strong>
-                <span>Ao confirmar, mostramos o QR Code e o Pix Copia e Cola já com o valor do pedido.</span>
-            </div>
+            <div id="co-pay" class="co-pay"></div>
 
             <p class="co-error" id="co-error"></p>
 
@@ -799,6 +1028,7 @@ function buildCheckout() {
     }
 
     renderSummary();
+    renderPaymentChoice();
 
     const help = messageButton(
         "Olá! Estou finalizando meu pedido na Mellya e tenho uma dúvida.",
@@ -814,6 +1044,8 @@ function buildCheckout() {
         const digits = cep.value.replace(/\D/g, "").slice(0, 8);
 
         cep.value = digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits;
+
+        updateDelivery();
 
         if (digits.length !== 8) {
             if (settings.frete?.modo === "superfrete") {
@@ -838,11 +1070,17 @@ function buildCheckout() {
             $("#co-cidade").value = data.localidade || $("#co-cidade").value;
             $("#co-uf").value = data.uf || $("#co-uf").value;
 
+            updateDelivery();
+
             $("#co-numero").focus();
         } catch {
             // se falhar, a cliente preenche à mão
         }
     });
+
+    $("#co-cidade").addEventListener("input", updateDelivery);
+
+    updateDelivery();
 
     if (cep.value.replace(/\D/g, "").length === 8) {
         quoteShipping(cep.value.replace(/\D/g, ""));
@@ -870,13 +1108,33 @@ function buildCheckout() {
             message.className = "co-coupon-msg bad";
             message.textContent = (data && data.mensagem) || "Cupom inválido ou expirado.";
         } else {
-            state.cupom = { codigo: code, desconto: Number(data.desconto) };
+            state.cupom = {
+                codigo: code,
+                desconto: Number(data.desconto) || 0,
+                freteGratis: Boolean(data.frete_gratis)
+            };
             message.className = "co-coupon-msg ok";
-            message.textContent = `Cupom aplicado: -${money(data.desconto)}`;
+            message.textContent = state.cupom.freteGratis
+                ? "Cupom aplicado: frete grátis!"
+                : `Cupom aplicado: -${money(data.desconto)}`;
         }
 
         renderSummary();
     });
+
+    // Cupom já resgatado na loja (ou vindo de um link): aplica sozinho
+    let savedCoupon = "";
+
+    try {
+        savedCoupon = localStorage.getItem("mellya_cupom") || "";
+    } catch {
+        savedCoupon = "";
+    }
+
+    if (savedCoupon) {
+        $("#co-cupom").value = savedCoupon;
+        $("#co-cupom-btn").click();
+    }
 
     $("#co-form").addEventListener("submit", submitOrder);
 }
@@ -893,7 +1151,7 @@ async function submitOrder(event) {
 
     errorBox.textContent = "";
 
-    if (settings.frete?.modo === "superfrete" && !state.frete) {
+    if (settings.frete?.modo === "superfrete" && state.entrega !== "retirada" && !state.frete) {
         errorBox.textContent = "Digite o CEP e escolha uma opção de frete para continuar.";
         return;
     }
@@ -923,11 +1181,13 @@ async function submitOrder(event) {
         p_itens: cart.map(item => ({
             id: item.id,
             tamanho: item.tamanho,
+            cor: item.cor || null,
             quantidade: item.quantidade
         })),
         p_cupom: state.cupom ? state.cupom.codigo : null,
         p_observacao: $("#co-obs").value.trim() || null,
-        p_cotacao: state.frete ? state.frete.cotacao : null
+        p_cotacao: state.entrega !== "retirada" && state.frete ? state.frete.cotacao : null,
+        p_entrega: state.entrega === "retirada" ? "retirada" : "envio"
     });
 
     if (error || !data) {
@@ -943,11 +1203,20 @@ async function submitOrder(event) {
     updateBadges();
     document.dispatchEvent(new CustomEvent("sacola:mudou"));
 
+    // o cupom foi usado: tira do "guardado"
+    if (state.cupom) {
+        try {
+            localStorage.removeItem("mellya_cupom");
+        } catch {
+            // ignora
+        }
+    }
+
     await showConfirmation(data, customer);
 }
 
 // Botão de pagamento pelo Mercado Pago (cartão de crédito ou Pix automático)
-function mercadoPagoBox(numero, email) {
+function mercadoPagoBox(numero, email, second = false) {
     const error = h("p", { class: "co-error" });
 
     const button = h("button", {
@@ -988,7 +1257,7 @@ function mercadoPagoBox(numero, email) {
     return h(
         "div",
         { class: "pix-box" },
-        h("h4", { text: "Pague pelo Mercado Pago" }),
+        h("h4", { text: second ? "Ou pague pelo Mercado Pago" : "Pague pelo Mercado Pago" }),
         h("p", {
             class: "pix-note",
             text: "Cartão de crédito (com parcelamento) ou Pix. O pagamento é confirmado automaticamente."
@@ -1019,11 +1288,15 @@ async function showConfirmation(order, customer) {
         )
     );
 
+    if (order.entrega_tipo === "retirada") body.append(pickupInfoBox());
+
     const pay = settings.pagamento;
     const chave = String(pay.pix_chave || "").trim();
     const mpOn = Boolean(pay.mercadopago_ativo);
 
-    if (mpOn) body.append(mercadoPagoBox(order.numero, customer.email));
+    const pixFirst = state.pagamento === "pix";
+    const mpNode = mpOn ? mercadoPagoBox(order.numero, customer.email, pixFirst) : null;
+    let pixNode = null;
 
     if (chave && pay.pix_direto !== false) {
         const payload = pixPayload({
@@ -1046,11 +1319,11 @@ async function showConfirmation(order, customer) {
 
         copyButton.addEventListener("click", () => copyText(payload, copyButton));
 
-        body.append(
+        pixNode = (
             h(
                 "div",
                 { class: "pix-box" },
-                h("h4", { text: mpOn ? "Ou pague com Pix direto" : "Pague com Pix" }),
+                h("h4", { text: mpOn && !pixFirst ? "Ou pague com Pix direto" : "Pague com Pix" }),
                 qr ? h("img", { class: "pix-qr", src: qr, alt: "QR Code Pix" }) : null,
                 h("p", { class: "pix-value", text: money(order.total) }),
                 h("label", { class: "pix-label", text: "Pix Copia e Cola" }),
@@ -1067,6 +1340,11 @@ async function showConfirmation(order, customer) {
             })
         );
     }
+
+    // o que a cliente escolheu aparece primeiro
+    (pixFirst ? [pixNode, mpNode] : [mpNode, pixNode]).forEach(node => {
+        if (node) body.append(node);
+    });
 
     if (pay.aviso_pix) body.append(h("p", { class: "pix-note", text: pay.aviso_pix }));
 
@@ -1203,18 +1481,24 @@ function renderTrackResult(box, order, email = "") {
     if (order.status === "cancelado") {
         card.append(h("p", { class: "track-cancelled", text: STATUS.cancelado }));
     } else {
-        const current = STEPS.indexOf(order.status);
+        const pickup = order.entrega_tipo === "retirada";
+        const flow = pickup ? STEPS_RETIRADA : STEPS;
+        const current = flow.indexOf(order.status);
         const steps = h("ol", { class: "track-steps" });
 
-        STEPS.forEach((step, index) => {
+        flow.forEach((step, index) => {
             const cls =
                 index < current ? "done" : index === current ? "active" : "";
 
-            steps.append(h("li", { class: cls }, h("span", { text: STATUS[step] })));
+            const label = pickup && step === "entregue" ? "Retirada concluída" : STATUS[step];
+
+            steps.append(h("li", { class: cls }, h("span", { text: label })));
         });
 
         card.append(steps);
     }
+
+    if (order.entrega_tipo === "retirada") card.append(pickupInfoBox());
 
     if (order.codigo_rastreio || order.link_rastreio) {
         const info = h("div", { class: "track-code" });
@@ -1249,7 +1533,7 @@ function renderTrackResult(box, order, email = "") {
     (order.itens || []).forEach(item => {
         items.append(
             sumLine(
-                `${item.quantidade}× ${item.nome}${item.tamanho ? ` (${item.tamanho})` : ""}`,
+                `${item.quantidade}× ${item.nome}${variantText(item)}`,
                 money(item.preco * item.quantidade)
             )
         );

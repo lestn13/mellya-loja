@@ -114,6 +114,8 @@ export function renderSections() {
             if (!node) return;
 
             node.hidden = item.visivel === false;
+            node.classList.toggle("hide-mobile", Boolean(item.esconder_celular));
+            node.classList.toggle("hide-desktop", Boolean(item.esconder_computador));
             main.append(node);
             placed.add(item.id);
             return;
@@ -122,6 +124,8 @@ export function renderSections() {
         if (item.tipo === "bloco" && item.visivel !== false) {
             const node = buildBlock(item);
 
+            node.classList.toggle("hide-mobile", Boolean(item.esconder_celular));
+            node.classList.toggle("hide-desktop", Boolean(item.esconder_computador));
             node.dataset.bloco = item.id;
             main.append(node);
         }

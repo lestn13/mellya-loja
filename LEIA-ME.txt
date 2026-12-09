@@ -1,17 +1,10 @@
 MELLYA - PACOTE COMPLETO DO SITE
 ================================
-
-Dentro deste pacote estão TODOS os arquivos da loja e do painel, já nas pastas certas
-e testados juntos.
-
-COMO USAR
 1) Extraia o pacote (botão direito > Extrair tudo).
-2) Copie TUDO que foi extraído (index.html, as pastas e os arquivos).
-3) Cole dentro da PASTA DO SEU SITE (a pasta onde já está o index.html da loja).
-4) Quando o Windows perguntar, escolha "Substituir os arquivos no destino".
-5) NÃO apague a sua pasta "imagens" nem o arquivo admin/style.css (eles não vêm neste pacote).
-6) No VS Code, desligue e ligue o Live Server (Go Live) e, no navegador, aperte Ctrl + Shift + R.
-
-PARA TESTAR O PAINEL
-Abra: 127.0.0.1:5501/admin/teste.html
-Cada arquivo aparece com um visto verde (certo) ou vermelho (com o erro).
+2) Copie TUDO que foi extraído e cole dentro da PASTA DO SEU SITE (onde está o index.html).
+3) Escolha "Substituir os arquivos no destino".
+4) NÃO apague a pasta "imagens" nem o arquivo admin/style.css (não vêm neste pacote).
+5) No Supabase > SQL Editor, rode o arquivo supabase-parte3.sql (pode rodar de novo, é seguro).
+6) No VS Code: Controle do Código-Fonte > escreva uma mensagem > Confirmar > Sincronizar Alterações.
+7) No painel: Configurações > Endereço da loja (cole o endereço do seu site).
+8) No painel: menu "Testar frete e pagamento" mostra se SuperFrete e Mercado Pago estão funcionando.
