@@ -1447,3 +1447,95 @@ a.card-buy {
         border: 0;
     }
 }
+/* =================================
+   CARROSSEL MELLYA
+================================= */
+
+.mellya-carrossel {
+    position: relative;
+    width: min(92%, 850px);
+    margin: 22px auto 35px;
+    overflow: hidden;
+    border-radius: 10px;
+    background: #F4EEE5;
+}
+
+.mellya-carrossel-lista {
+    display: flex;
+    width: 100%;
+    transition: transform .5s ease;
+}
+
+.mellya-slide {
+    flex: 0 0 100%;
+    width: 100%;
+    aspect-ratio: 16 / 5;
+    overflow: hidden;
+}
+
+.mellya-slide img,
+.mellya-slide video {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+}
+
+.mellya-carrossel-seta {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 2;
+    width: 34px;
+    height: 34px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(53, 12, 13, .8);
+    color: white;
+    font-size: 25px;
+    cursor: pointer;
+}
+
+.mellya-carrossel-seta.anterior {
+    left: 10px;
+}
+
+.mellya-carrossel-seta.proxima {
+    right: 10px;
+}
+
+.mellya-carrossel-pontos {
+    position: absolute;
+    bottom: 10px;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: center;
+    gap: 7px;
+}
+
+.mellya-carrossel-pontos button {
+    width: 8px;
+    height: 8px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255,255,255,.65);
+    cursor: pointer;
+}
+
+.mellya-carrossel-pontos button.ativo {
+    background: #C6A15B;
+    transform: scale(1.3);
+}
+
+@media (max-width: 600px) {
+    .mellya-carrossel {
+        width: 94%;
+        margin: 15px auto 25px;
+        border-radius: 7px;
+    }
+
+    .mellya-slide {
+        aspect-ratio: 16 / 7;
+    }
+}

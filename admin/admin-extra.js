@@ -1291,6 +1291,247 @@ async function renderDiagnostico() {
   page.append(h("div", { class: "ad-stack" }, saved, shipping, mercado));
 }
 
+async function renderCarrosselAdmin() {
+    const page = $("#carrossel");
+    page.innerHTML = "";
+
+    page.append(
+        heading(
+            "Carrossel de imagens e vídeos",
+            "Adicione e organize os conteúdos que aparecem na página inicial."
+        )
+    );
+
+    let dados;
+
+    try {
+        dados = await loadSettings();
+    } catch {
+        page.append(sqlError());
+        return;
+    }
+
+    const itens = clone(dados.carrossel?.itens || []);
+
+    const upload = h("input", {
+        class: "ad-input",
+        type: "file",
+        accept: "image/*,video/mp4,video/webm",
+        multiple: true
+    });
+
+    const lista = h("div", { class: "ad-stack" });
+
+    function desenhar() {
+        lista.innerHTML = "";
+
+        if (!itens.length) {
+            lista.append(h("p", {
+                class: "ad-empty",
+                text: "Nenhuma imagem ou vídeo cadastrado."
+            }));
+            return;
+        }
+
+        itens.forEach((item, index) => {
+            const nome = h("input", {
+                class: "ad-input",
+                type: "text",
+                value: item.nome || "",
+                placeholder: "Nome do conteúdo"
+            });
+
+            nome.addEventListener("input", () => {
+                item.nome = nome.value;
+            });
+
+            const ativo = h("input", {
+                type: "checkbox",
+                checked: item.ativo !== false
+            });
+
+            ativo.addEventListener("change", () => {
+                item.ativo = ativo.checked;
+            });
+
+            const subir = h("button", {
+                class: "ad-btn ad-btn-ghost ad-btn-small",
+                type: "button",
+                text: "▲",
+                disabled: index === 0
+            });
+
+            subir.onclick = () => {
+                [itens[index - 1], itens[index]] =
+                    [itens[index], itens[index - 1]];
+                desenhar();
+            };
+
+            const descer = h("button", {
+                class: "ad-btn ad-btn-ghost ad-btn-small",
+                type: "button",
+                text: "▼",
+                disabled: index === itens.length - 1
+            });
+
+            descer.onclick = () => {
+                [itens[index + 1], itens[index]] =
+                    [itens[index], itens[index + 1]];
+                desenhar();
+            };
+
+            const excluir = h("button", {
+                class: "ad-btn ad-btn-danger ad-btn-small",
+                type: "button",
+                text: "Excluir"
+            });
+
+            excluir.onclick = () => {
+                if (!confirm("Excluir este conteúdo do carrossel?")) return;
+                itens.splice(index, 1);
+                desenhar();
+            };
+
+            const preview = document.createElement("div");
+            preview.className = "ad-card";
+
+            const video = /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(item.url);
+
+            const midia = video
+                ? h("video", {
+                    src: item.url,
+                    controls: true,
+                    style: "width:100%;max-height:160px;object-fit:contain"
+                })
+                : h("img", {
+                    src: item.url,
+                    alt: item.nome || "Carrossel",
+                    style: "width:100%;max-height:160px;object-fit:contain"
+                });
+
+            preview.append(
+                midia,
+                nome,
+                h("label", { class: "ad-inline" }, ativo, "Exibir na loja"),
+                h("div", { class: "ad-inline" },
+                    subir, descer, excluir
+                )
+            );
+
+            lista.append(preview);
+        });
+    }
+
+    desenhar();
+
+    const adicionar = h("button", {
+        class: "ad-btn ad-btn-ghost",
+        type: "button",
+        text: "+ Adicionar arquivos"
+    });
+
+    adicionar.onclick = async () => {
+        const arquivos = [...upload.files];
+
+        if (!arquivos.length) {
+            toast("Escolha as imagens ou vídeos primeiro.", false);
+            return;
+        }
+
+        adicionar.disabled = true;
+
+        try {
+            for (const file of arquivos) {
+                if (!file.type.startsWith("image/") &&
+                    !file.type.startsWith("video/")) {
+                    continue;
+                }
+
+                const nomeArquivo = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
+                const caminho = `carrosseis/${Date.now()}-${crypto.randomUUID()}-${nomeArquivo}`;
+
+                const { error } = await supabase.storage
+                    .from("produtos")
+                    .upload(caminho, file, {
+                        contentType: file.type,
+                        upsert: false
+                    });
+
+                if (error) throw error;
+
+                const { data } = supabase.storage
+                    .from("produtos")
+                    .getPublicUrl(caminho);
+
+                itens.push({
+                    id: crypto.randomUUID(),
+                    nome: file.name,
+                    url: data.publicUrl,
+                    ativo: true,
+                    caminho
+                });
+            }
+
+            upload.value = "";
+            desenhar();
+            toast("Arquivos adicionados. Clique em salvar para publicar.");
+        } catch (error) {
+            console.error(error);
+            toast("Erro ao enviar os arquivos. Confira o armazenamento Supabase.", false);
+        } finally {
+            adicionar.disabled = false;
+        }
+    };
+
+    const salvar = h("button", {
+        class: "ad-btn ad-btn-primary",
+        type: "button",
+        text: "Salvar carrossel"
+    });
+
+    salvar.onclick = async () => {
+        salvar.disabled = true;
+
+        try {
+            dados.carrossel = dados.carrossel || {};
+            dados.carrossel.itens = itens;
+
+            const { error } = await supabase
+                .from("configuracoes")
+                .upsert({ id: 1, dados });
+
+            if (error) throw error;
+
+            toast("Carrossel salvo com sucesso!");
+            desenhar();
+        } catch (error) {
+            console.error(error);
+            toast("Não foi possível salvar o carrossel.", false);
+        } finally {
+            salvar.disabled = false;
+        }
+    };
+
+    page.append(
+        h("div", { class: "ad-stack" },
+            h("section", { class: "ad-card" },
+                h("h3", { text: "Adicionar imagens e vídeos" }),
+                h("p", {
+                    class: "ad-help",
+                    text: "Selecione vários arquivos de uma vez."
+                }),
+                upload,
+                adicionar
+            ),
+            h("section", { class: "ad-card" },
+                h("h3", { text: "Conteúdos cadastrados" }),
+                lista
+            ),
+            h("div", { class: "ad-savebar" }, salvar)
+        )
+    );
+}
+
 // ==========================================
 // ABRIR CADA ÁREA
 // ==========================================
@@ -1301,6 +1542,7 @@ const LOADERS = {
   avaliacoes: renderAvaliacoes,
   menu: renderMenu,
   blocos: renderBlocos
+  carrossel: renderCarrosselAdmin
 };
 
 function hook(button, page) {
