@@ -929,6 +929,14 @@ async function renderCupons() {
 
   const usos = {};
 
+  let storeSettings = null;
+
+  try {
+    storeSettings = await loadSettings();
+  } catch {
+    storeSettings = null;
+  }
+
   (usesResult.data || []).forEach(u => { usos[u.cupom_id] = (usos[u.cupom_id] || 0) + 1; });
 
   const coupons = couponsResult.data || [];
@@ -1069,7 +1077,7 @@ async function renderCupons() {
 
   // ---------- lista ----------
   function couponLink(code) {
-    return new URL(`../index.html?cupom=${encodeURIComponent(code)}`, location.href).href;
+    return `${storeBase(storeSettings)}?cupom=${encodeURIComponent(code)}`;
   }
 
   function drawList() {
@@ -1285,6 +1293,7 @@ const DEFAULTS = {
     pix_direto: true
   },
   avaliacoes: { ativo: true, aprovacao_automatica: false },
+  loja: { url: "" },
   frete: {
     modo: "fixo",
     cep_origem: "",
@@ -1361,6 +1370,13 @@ const GRUPOS_LOJA = [
 ];
 
 const GRUPOS_CONFIG = [
+  {
+    titulo: "Endereço da loja",
+    ajuda: "O endereço público da sua loja. É usado na prévia do celular e nos links de cupom. Se a prévia mostrar o painel em vez da loja, preencha aqui.",
+    campos: [
+      { path: "loja.url", label: "Endereço da loja", tipo: "text", wide: true, dica: "Ex.: https://mellya-loja.joias.workers.dev — comece com https:// e não coloque a barra no final." }
+    ]
+  },
   {
     titulo: "Contato",
     ajuda: "O WhatsApp ativa os botões delicados de mensagem na sacola, no checkout e no acompanhamento do pedido.",
@@ -1771,7 +1787,19 @@ supabase.auth.onAuthStateChange((event, session) => {
   if (session) setTimeout(loadStats, 0);
 });
 
+// Endereço da loja: o que você escreveu em Configurações, ou o que dá para deduzir do painel
+function storeBase(dados) {
+  const configured = String(dados?.loja?.url || "").trim().replace(/\/+$/, "");
+
+  if (/^https?:\/\//i.test(configured)) return configured + "/";
+
+  const path = location.pathname;
+  const index = path.indexOf("/admin");
+
+  return location.origin + (index >= 0 ? path.slice(0, index) : "") + "/";
+}
+
 export {
   h, $, toast, heading, money, dateBR, whatsappFor, sqlError,
-  loadSettings, setPath, getPath, deepMerge, renderField, DEFAULTS
+  loadSettings, setPath, getPath, deepMerge, renderField, DEFAULTS, storeBase
 };

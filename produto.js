@@ -59,10 +59,28 @@ function render() {
 
     media = getMedia(product);
 
-    const stock = Number(product.estoque) || 0;
-    const soldOut = stock <= 0;
-    const sizes = Array.isArray(product.tamanhos) ? product.tamanhos : [];
-    const colors = Array.isArray(product.cores) ? product.cores : [];
+    // Variações: estoque por tamanho e cor (quando você cadastra assim no painel)
+    const variants = (Array.isArray(product.variantes) ? product.variantes : []).map(v => ({
+        tamanho: v.tamanho || "",
+        cor: v.cor || "",
+        estoque: Number(v.estoque) || 0
+    }));
+
+    const hasVariants = variants.length > 0;
+
+    const sizes = hasVariants
+        ? [...new Set(variants.map(v => v.tamanho).filter(Boolean))]
+        : (Array.isArray(product.tamanhos) ? product.tamanhos : []);
+
+    const colors = hasVariants
+        ? [...new Set(variants.map(v => v.cor).filter(Boolean))]
+        : (Array.isArray(product.cores) ? product.cores : []);
+
+    const totalStock = hasVariants
+        ? variants.reduce((sum, v) => sum + v.estoque, 0)
+        : Number(product.estoque) || 0;
+
+    const soldOut = totalStock <= 0;
 
     // ---------- GALERIA ----------
     const stage = h("div", { class: "pp-stage" });
@@ -142,64 +160,90 @@ function render() {
     const error = h("p", { class: "pm-error" });
 
     const qtyValue = h("span", { text: "1" });
+    const minus = h("button", { type: "button", "aria-label": "Diminuir", text: "−" });
+    const plus = h("button", { type: "button", "aria-label": "Aumentar", text: "+" });
 
-    const minus = h("button", { type: "button", "aria-label": "Diminuir", text: "−", disabled: soldOut });
-    const plus = h("button", { type: "button", "aria-label": "Aumentar", text: "+", disabled: soldOut });
-
-    minus.addEventListener("click", () => {
-        if (quantity > 1) {
-            quantity--;
-            qtyValue.textContent = quantity;
-            error.textContent = "";
-        }
-    });
-
-    plus.addEventListener("click", () => {
-        if (quantity < stock) {
-            quantity++;
-            qtyValue.textContent = quantity;
-            error.textContent = "";
-        } else {
-            error.textContent =
-                `Temos apenas ${stock} unidade${stock > 1 ? "s" : ""} em estoque.`;
-        }
-    });
-
+    const stockEl = h("p", { class: "pp-stock" });
     const sizeBox = h("div", { class: "pm-sizes" });
+    const colorBox = h("div", { class: "pm-colors" });
+
+    // A combinação escolhida agora (ou null se ainda falta escolher)
+    function selectedVariant() {
+        if (!hasVariants) return null;
+        if (sizes.length && !selectedSize) return null;
+        if (colors.length && !selectedColor) return null;
+
+        return variants.find(v => v.tamanho === (selectedSize || "") && v.cor === (selectedColor || "")) || null;
+    }
+
+    function sizeAvailable(size) {
+        return !hasVariants || variants.some(v => v.tamanho === size && v.estoque > 0);
+    }
+
+    function colorAvailable(color) {
+        if (!hasVariants) return true;
+
+        return variants.some(v =>
+            v.cor === color &&
+            (!sizes.length || v.tamanho === (selectedSize || "")) &&
+            v.estoque > 0
+        );
+    }
+
+    // As cores mostradas dependem do tamanho escolhido
+    function renderColors() {
+        colorBox.innerHTML = "";
+
+        if (hasVariants && sizes.length > 0 && !selectedSize) {
+            colorBox.append(h("span", { class: "pm-hint", text: "Escolha o tamanho para ver as cores disponíveis." }));
+            return;
+        }
+
+        const list = hasVariants
+            ? colors.filter(c => variants.some(v => v.cor === c && (!sizes.length || v.tamanho === selectedSize)))
+            : colors;
+
+        list.forEach(color => {
+            const available = colorAvailable(color);
+
+            const button = h(
+                "button",
+                { type: "button", disabled: !available, class: selectedColor === color ? "active" : "" },
+                h("span", { class: `pm-swatch ${swatchClass(color)}` }),
+                available ? color : `${color} (esgotado)`
+            );
+
+            button.addEventListener("click", () => {
+                selectedColor = color;
+                error.textContent = "";
+                refreshSelection();
+            });
+
+            colorBox.append(button);
+        });
+    }
 
     sizes.forEach(size => {
-        const button = h("button", { type: "button", text: size });
+        const available = sizeAvailable(size);
+
+        const button = h("button", {
+            type: "button",
+            text: available ? size : `${size} (esgotado)`,
+            disabled: !available,
+            "data-size": size
+        });
 
         button.addEventListener("click", () => {
             selectedSize = size;
-            sizeBox.querySelectorAll("button").forEach(b => {
-                b.classList.toggle("active", b === button);
-            });
+
+            // se a cor escolhida não existe neste tamanho, limpa
+            if (hasVariants && selectedColor && !colorAvailable(selectedColor)) selectedColor = null;
+
             error.textContent = "";
+            refreshSelection();
         });
 
         sizeBox.append(button);
-    });
-
-    const colorBox = h("div", { class: "pm-colors" });
-
-    colors.forEach(color => {
-        const button = h(
-            "button",
-            { type: "button" },
-            h("span", { class: `pm-swatch ${swatchClass(color)}` }),
-            color
-        );
-
-        button.addEventListener("click", () => {
-            selectedColor = color;
-            colorBox.querySelectorAll("button").forEach(b => {
-                b.classList.toggle("active", b === button);
-            });
-            error.textContent = "";
-        });
-
-        colorBox.append(button);
     });
 
     // Coloca na sacola (valida a cor e o tamanho)
@@ -211,6 +255,20 @@ function render() {
 
         if (sizes.length > 0 && !selectedSize) {
             error.textContent = "Escolha um tamanho para continuar.";
+            return false;
+        }
+
+        const variant = selectedVariant();
+
+        if (hasVariants && !variant) {
+            error.textContent = "Essa combinação de tamanho e cor não está disponível.";
+            return false;
+        }
+
+        const stock = hasVariants ? variant.estoque : totalStock;
+
+        if (stock <= 0) {
+            error.textContent = "Essa combinação está esgotada.";
             return false;
         }
 
@@ -233,21 +291,81 @@ function render() {
         return true;
     }
 
-    const buy = h("button", {
-        class: "pm-buy",
-        type: "button",
-        text: soldOut ? "Esgotado" : "Comprar agora",
-        disabled: soldOut
-    });
-
-    const add = h("button", {
-        class: "pm-add",
-        type: "button",
-        text: "Adicionar à sacola",
-        disabled: soldOut
-    });
-
+    const buy = h("button", { class: "pm-buy", type: "button", text: "Comprar agora" });
+    const add = h("button", { class: "pm-add", type: "button", text: "Adicionar à sacola" });
     const fav = h("button", { class: "pm-fav", type: "button", "aria-label": "Favoritar" });
+
+    // Atualiza estoque, quantidade e botões conforme o que foi escolhido
+    function refreshSelection() {
+        sizeBox.querySelectorAll("button").forEach(b => {
+            b.classList.toggle("active", b.dataset.size === selectedSize);
+        });
+
+        renderColors();
+
+        const variant = selectedVariant();
+        const needChoice = hasVariants && !variant;
+
+        if (needChoice) {
+            const missing = [
+                sizes.length && !selectedSize ? "o tamanho" : null,
+                colors.length && !selectedColor ? "a cor" : null
+            ].filter(Boolean).join(" e ");
+
+            stockEl.textContent = soldOut
+                ? "Produto esgotado"
+                : `${totalStock} ${totalStock === 1 ? "unidade" : "unidades"} no total. Escolha ${missing} para ver quantas há.`;
+
+            stockEl.classList.toggle("out", soldOut);
+        } else {
+            const stock = hasVariants ? variant.estoque : totalStock;
+
+            stockEl.textContent = stock <= 0
+                ? (hasVariants ? "Esgotado nesta combinação" : "Produto esgotado")
+                : `${stock} ${stock === 1 ? "unidade disponível" : "unidades disponíveis"}`;
+
+            stockEl.classList.toggle("out", stock <= 0);
+
+            if (quantity > stock) quantity = Math.max(stock, 1);
+        }
+
+        qtyValue.textContent = quantity;
+
+        const blocked = needChoice ? soldOut : (hasVariants ? variant.estoque <= 0 : soldOut);
+
+        minus.disabled = blocked;
+        plus.disabled = blocked;
+        buy.disabled = blocked;
+        add.disabled = blocked;
+        buy.textContent = blocked ? "Esgotado" : "Comprar agora";
+    }
+
+    minus.addEventListener("click", () => {
+        if (quantity > 1) {
+            quantity--;
+            qtyValue.textContent = quantity;
+            error.textContent = "";
+        }
+    });
+
+    plus.addEventListener("click", () => {
+        const variant = selectedVariant();
+
+        if (hasVariants && !variant) {
+            error.textContent = "Escolha primeiro o tamanho e a cor.";
+            return;
+        }
+
+        const limit = hasVariants ? variant.estoque : totalStock;
+
+        if (quantity < limit) {
+            quantity++;
+            qtyValue.textContent = quantity;
+            error.textContent = "";
+        } else {
+            error.textContent = `Temos apenas ${limit} unidade${limit > 1 ? "s" : ""} em estoque.`;
+        }
+    });
 
     const syncFav = () => {
         const active = isFavorite(product.id);
@@ -276,10 +394,6 @@ function render() {
         openCart();
     });
 
-    const stockText = soldOut
-        ? "Produto esgotado"
-        : `${stock} ${stock === 1 ? "unidade disponível" : "unidades disponíveis"}`;
-
     // Nota média (aparece depois que as avaliações carregam)
     const ratingLink = h("a", { class: "pp-rating", href: "#avaliacoes", hidden: true });
 
@@ -291,19 +405,19 @@ function render() {
         h("h1", { text: product.nome }),
         h("p", { class: "pm-price", text: money(product.preco) }),
         ratingLink,
-        h("p", { class: `pp-stock${soldOut ? " out" : ""}`, text: stockText })
+        stockEl
     );
 
-    if (colors.length > 0) {
-        info.append(
-            h("div", { class: "pm-field" }, h("span", { class: "pm-label", text: "Cor" }), colorBox)
-        );
-    }
+    const colorField = h("div", { class: "pm-field" }, h("span", { class: "pm-label", text: "Cor" }), colorBox);
+    const sizeField = h("div", { class: "pm-field" }, h("span", { class: "pm-label", text: "Tamanho" }), sizeBox);
 
-    if (sizes.length > 0) {
-        info.append(
-            h("div", { class: "pm-field" }, h("span", { class: "pm-label", text: "Tamanho" }), sizeBox)
-        );
+    // com estoque por combinação: primeiro o tamanho, depois a cor
+    if (hasVariants && sizes.length > 0) {
+        info.append(sizeField);
+        if (colors.length > 0) info.append(colorField);
+    } else {
+        if (colors.length > 0) info.append(colorField);
+        if (sizes.length > 0) info.append(sizeField);
     }
 
     info.append(
@@ -316,6 +430,8 @@ function render() {
         error,
         h("div", { class: "pm-actions" }, buy, add, fav)
     );
+
+    refreshSelection();
 
     if (product.descricao) {
         info.append(

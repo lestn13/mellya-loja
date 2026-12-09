@@ -22,6 +22,9 @@ const SUGGESTED_CATEGORIES = [
 
 let editingProductId = null;
 
+// Estoque por tamanho e cor: [{ tamanho, cor, estoque }]
+let variants = [];
+
 // Fotos do produto em edição.
 // Cada item: { url } (já enviada) ou { file, preview } (nova)
 let images = [];
@@ -171,6 +174,64 @@ productStyle.textContent = `
   color: #8B7C79;
   margin-top: 5px;
   line-height: 1.5;
+}
+
+.variant-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 90px 34px;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.variant-head {
+  font-size: 10px;
+  font-weight: 600;
+  color: #8B7C79;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.variant-row input {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #E5DCD4;
+  border-radius: 5px;
+  font-family: Montserrat, sans-serif;
+  font-size: 12px;
+}
+
+.variant-row button {
+  border: 0;
+  border-radius: 5px;
+  background: #F8E8E8;
+  color: #A52A2A;
+  cursor: pointer;
+}
+
+.variant-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+
+.variant-btn {
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 5px;
+  background: #F4EEE5;
+  color: #350C0D;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.variant-clear { background: #F8E8E8; color: #A52A2A; }
+
+.variant-total {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #350C0D;
 }
 
 .color-options {
@@ -372,6 +433,19 @@ productModal.innerHTML = `
         Marque as cores que esta peça tem. Deixe tudo vazio se ela tem uma cor só.
       </p>
 
+      <label>Quantidade de cada tamanho e cor (opcional)</label>
+      <p class="form-hint">
+        Use quando o estoque muda conforme o tamanho e a cor (ex.: brincos). Preencha os tamanhos e marque as cores
+        acima, clique em "Criar combinações" e digite a quantidade de cada uma. O cliente só vê as cores que existem
+        para o tamanho que escolher. O estoque total passa a ser a soma.
+      </p>
+      <div id="variants-editor"></div>
+      <div class="variant-actions">
+        <button type="button" class="variant-btn" id="variants-generate">Criar combinações</button>
+        <button type="button" class="variant-btn" id="variants-add">+ Adicionar linha</button>
+        <button type="button" class="variant-btn variant-clear" id="variants-clear">Limpar tudo</button>
+      </div>
+
       <label for="product-images">Galeria de fotos e vídeos</label>
       <input id="product-images" type="file" multiple
         accept="image/jpeg,image/png,image/webp,video/mp4,video/webm">
@@ -571,6 +645,143 @@ async function fillCategorySuggestions() {
     });
 }
 
+// ------------------------------------------
+// ESTOQUE POR TAMANHO E COR
+// ------------------------------------------
+function variantsTotal() {
+  return variants.reduce((sum, v) => sum + (parseInt(v.estoque, 10) || 0), 0);
+}
+
+function syncStockField() {
+  const stockInput = document.getElementById("product-stock");
+
+  if (variants.length > 0) {
+    stockInput.value = variantsTotal();
+    stockInput.readOnly = true;
+    stockInput.title = "Soma das quantidades de cada tamanho e cor";
+  } else {
+    stockInput.readOnly = false;
+    stockInput.title = "";
+  }
+}
+
+function renderVariants() {
+  const box = document.getElementById("variants-editor");
+
+  box.innerHTML = "";
+
+  if (variants.length === 0) {
+    const empty = document.createElement("p");
+
+    empty.className = "form-hint";
+    empty.textContent = "Nenhuma combinação criada. Vale o campo 'Quantidade em estoque' acima.";
+    box.appendChild(empty);
+    syncStockField();
+    return;
+  }
+
+  const head = document.createElement("div");
+
+  head.className = "variant-row variant-head";
+  head.innerHTML = "<span>Tamanho</span><span>Cor</span><span>Qtde</span><span></span>";
+  box.appendChild(head);
+
+  const total = document.createElement("div");
+
+  total.className = "variant-total";
+
+  const updateTotal = () => {
+    total.textContent = `Estoque total: ${variantsTotal()} unidade(s)`;
+    syncStockField();
+  };
+
+  variants.forEach((variant, index) => {
+    const row = document.createElement("div");
+
+    row.className = "variant-row";
+
+    const size = document.createElement("input");
+    size.type = "text";
+    size.placeholder = "Ex.: Pequeno";
+    size.value = variant.tamanho || "";
+    size.addEventListener("input", () => { variant.tamanho = size.value; });
+
+    const color = document.createElement("input");
+    color.type = "text";
+    color.placeholder = "Ex.: Dourado";
+    color.value = variant.cor || "";
+    color.addEventListener("input", () => { variant.cor = color.value; });
+
+    const quantity = document.createElement("input");
+    quantity.type = "number";
+    quantity.min = "0";
+    quantity.step = "1";
+    quantity.value = String(variant.estoque ?? 0);
+    quantity.addEventListener("input", () => {
+      variant.estoque = Math.max(0, parseInt(quantity.value, 10) || 0);
+      updateTotal();
+    });
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "✕";
+    remove.title = "Remover esta linha";
+    remove.addEventListener("click", () => {
+      variants.splice(index, 1);
+      renderVariants();
+    });
+
+    row.append(size, color, quantity, remove);
+    box.appendChild(row);
+  });
+
+  box.appendChild(total);
+  updateTotal();
+}
+
+// Monta todas as combinações dos tamanhos e cores marcados acima
+function generateVariants() {
+  const sizes = parseSizes(document.getElementById("product-sizes").value);
+
+  const colors = [...new Set([
+    ...(document.getElementById("color-gold").checked ? ["Dourado"] : []),
+    ...(document.getElementById("color-silver").checked ? ["Prata"] : []),
+    ...parseSizes(document.getElementById("product-colors-extra").value)
+  ])];
+
+  if (sizes.length === 0 && colors.length === 0) {
+    alert("Preencha os tamanhos e/ou marque as cores acima primeiro.");
+    return;
+  }
+
+  // mantém as quantidades já digitadas das combinações que continuam
+  const existing = new Map(variants.map(v => [`${v.tamanho}|${v.cor}`, v]));
+  const next = [];
+
+  (sizes.length ? sizes : [""]).forEach(size => {
+    (colors.length ? colors : [""]).forEach(color => {
+      next.push(existing.get(`${size}|${color}`) || { tamanho: size, cor: color, estoque: 0 });
+    });
+  });
+
+  variants = next;
+  renderVariants();
+}
+
+document.getElementById("variants-generate").addEventListener("click", generateVariants);
+
+document.getElementById("variants-add").addEventListener("click", () => {
+  variants.push({ tamanho: "", cor: "", estoque: 0 });
+  renderVariants();
+});
+
+document.getElementById("variants-clear").addEventListener("click", () => {
+  if (variants.length === 0 || confirm("Apagar todas as combinações?")) {
+    variants = [];
+    renderVariants();
+  }
+});
+
 function openProductForm(product = null) {
   productForm.reset();
   clearImages();
@@ -607,6 +818,15 @@ function openProductForm(product = null) {
     images = urls.map(url => ({ url }));
   }
 
+  variants = Array.isArray(product?.variantes)
+    ? product.variantes.map(v => ({
+        tamanho: v.tamanho || "",
+        cor: v.cor || "",
+        estoque: Number(v.estoque) || 0
+      }))
+    : [];
+
+  renderVariants();
   renderGalleryEditor();
   fillCategorySuggestions();
 
@@ -614,6 +834,7 @@ function openProductForm(product = null) {
 }
 
 function closeProductForm() {
+  variants = [];
   productModal.style.display = "none";
   productForm.reset();
   clearImages();
@@ -780,16 +1001,44 @@ productForm.addEventListener("submit", async (event) => {
     const descricao = document.getElementById("product-description").value.trim();
     const detalhes = document.getElementById("product-details").value.trim();
     const preco = Number(document.getElementById("product-price").value);
-    const estoque = Number(document.getElementById("product-stock").value);
+    let estoque = Number(document.getElementById("product-stock").value);
     const categoria = document.getElementById("product-category").value.trim();
-    const tamanhos = parseSizes(document.getElementById("product-sizes").value);
+    let tamanhos = parseSizes(document.getElementById("product-sizes").value);
     const ativo = document.getElementById("product-active").checked;
 
-    const cores = [...new Set([
+    let cores = [...new Set([
       ...(document.getElementById("color-gold").checked ? ["Dourado"] : []),
       ...(document.getElementById("color-silver").checked ? ["Prata"] : []),
       ...parseSizes(document.getElementById("product-colors-extra").value)
     ])];
+
+    // Estoque por tamanho e cor: o total vira a soma das combinações
+    const cleanVariants = variants
+      .map(v => ({
+        tamanho: String(v.tamanho || "").trim(),
+        cor: String(v.cor || "").trim(),
+        estoque: Math.max(0, parseInt(v.estoque, 10) || 0)
+      }))
+      .filter(v => v.tamanho || v.cor);
+
+    const seen = new Set();
+
+    for (const v of cleanVariants) {
+      const key = `${v.tamanho.toLowerCase()}|${v.cor.toLowerCase()}`;
+
+      if (seen.has(key)) {
+        alert(`A combinação "${v.tamanho} ${v.cor}" está repetida. Junte as quantidades em uma linha só.`);
+        return;
+      }
+
+      seen.add(key);
+    }
+
+    if (cleanVariants.length > 0) {
+      estoque = cleanVariants.reduce((sum, v) => sum + v.estoque, 0);
+      tamanhos = [...new Set(cleanVariants.map(v => v.tamanho).filter(Boolean))];
+      cores = [...new Set(cleanVariants.map(v => v.cor).filter(Boolean))];
+    }
 
     if (!nome || !Number.isFinite(preco) || preco < 0 ||
         !Number.isInteger(estoque) || estoque < 0) {
@@ -839,6 +1088,7 @@ productForm.addEventListener("submit", async (event) => {
       categoria,
       tamanhos,
       cores,
+      variantes: cleanVariants,
       imagens: finalUrls,
       imagem_url: finalUrls.find(url => !isVideoUrl(url)) || null,
       ativo
@@ -860,7 +1110,7 @@ productForm.addEventListener("submit", async (event) => {
 
   } catch (error) {
     console.error("Erro ao salvar produto:", error);
-    alert("Não foi possível salvar. Confira as permissões do Supabase e se as colunas 'tamanhos', 'cores' e 'imagens' foram criadas (rode o supabase-parte3.sql).");
+    alert("Não foi possível salvar. Confira as permissões do Supabase e se as colunas 'tamanhos', 'cores' e 'imagens' foram criadas (rode o supabase-parte3.sql de novo).");
   } finally {
     saveButton.disabled = false;
     saveButton.textContent = "Salvar produto";
