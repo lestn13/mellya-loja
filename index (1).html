@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Mellya | Elegance and Style</title>
+
+    <meta name="description" content="Mellya - Joias e acessórios com elegância e sofisticação.">
+
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style-extra.css">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link id="font-Cormorant-Garamond" rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400;1,500&display=swap">
+    <link id="font-Jost" rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600&display=swap">
+</head>
+
+<body>
+
+    <div class="announcement" id="announcement">
+        <span data-conf="textos.faixa">Elegância em cada detalhe. Bem-vinda à Mellya.</span>
+    </div>
+
+    <header class="header" id="site-header">
+
+        <a href="#inicio" class="logo">
+            <img id="site-logo" src="imagens/logo.png" alt="Mellya - Elegance and Style">
+        </a>
+
+        <nav class="navigation" id="site-nav"></nav>
+
+        <div class="header-actions" id="site-actions"></div>
+
+        <span class="hero-pill" data-conf="textos.hero_eyebrow">ELEGANCE AND STYLE</span>
+
+    </header>
+
+    <main id="conteudo">
+
+        <!-- Banner: a foto ou vídeo escolhido no painel ocupa todo este espaço -->
+        <section class="hero" id="inicio">
+            <div class="hero-bg" data-conf-bg="imagens.hero_fundo"></div>
+            <div class="hero-bg hero-bg-mobile" data-conf-bg="imagens.hero_fundo_mobile"></div>
+        </section>
+
+        <section class="products" id="produtos">
+
+            <div class="section-heading">
+                <span data-conf="textos.vitrine_eyebrow">SELEÇÃO ESPECIAL</span>
+                <h2 data-conf="textos.vitrine_titulo">Nossas joias</h2>
+                <p data-conf="textos.vitrine_descricao">Peças feitas para encantar.</p>
+            </div>
+
+            <div id="products-grid" class="products-grid">
+                <div class="empty-products">
+                    <span>♡</span>
+                    <p>Carregando nossas joias...</p>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <footer id="contato">
+        <h2 data-conf="textos.rodape_nome">Mellya</h2>
+        <p data-conf="textos.rodape_slogan">Elegance and Style</p>
+        <div class="footer-links" id="footer-links"></div>
+        <span><span id="admin-secret">©</span> <span id="year"></span> Mellya. Todos os direitos reservados.</span>
+    </footer>
+
+    <script type="module" src="script.js"></script>
+
+    <script>
+        // Aviso caso a loja não consiga carregar
+        setTimeout(function () {
+            if (window.__mellyaOk) return;
+
+            var box = document.createElement("div");
+            box.className = "load-error";
+            box.innerHTML =
+                "A loja não conseguiu carregar. Abra pelo <strong>Live Server</strong> do VS Code " +
+                "(ou pelo site publicado) em vez de clicar duas vezes no arquivo, e confira se todos " +
+                "os arquivos estão na mesma pasta. Aperte F12 para ver o erro.";
+            document.body.prepend(box);
+        }, 15000);
+    </script>
+
+</body>
+</html>
