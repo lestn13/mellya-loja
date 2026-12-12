@@ -1033,8 +1033,8 @@ const GRUPOS_CELULAR = [
           { valor: "botao", rotulo: "Botão ☰ que abre o menu" }
         ]
       },
-      { path: "layout.mobile_logo_altura", label: "Altura da logo no celular (px)", tipo: "number", min: 24, max: 100 },
-      { path: "layout.mobile_hero_altura", label: "Altura do banner no celular (px)", tipo: "number", min: 120, max: 700 },
+      { path: "layout.mobile_logo_altura", label: "Altura da logo no celular (px)", tipo: "number", min: 24, max: 200 },
+      { path: "layout.mobile_hero_altura", label: "Altura do banner no celular (px)", tipo: "number", min: 50, max: 100},
       {
         path: "layout.mobile_colunas",
         label: "Joias por linha no celular",

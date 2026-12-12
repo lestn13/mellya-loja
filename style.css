@@ -405,7 +405,7 @@ button {
    ========================================== */
 
 .products {
-    padding: 25px 8% 60px;
+    padding: 10px 8% 10px;
     background: var(--products-bg);
 }
 .section-heading {
