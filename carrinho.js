@@ -654,6 +654,23 @@ async function quoteShipping(cep) {
     box.innerHTML = "";
 
     if (error || !data || !Array.isArray(data.opcoes) || data.opcoes.length === 0) {
+        // Plano B: se você ativou no painel, cobra o frete fixo em vez de travar a compra
+        const fixed = Number(settings.pagamento.frete_fixo) || 0;
+
+        if (settings.frete?.plano_b && fixed > 0) {
+            state.frete = { cotacao: null, valor: fixed, servico: "Frete padrão" };
+
+            box.append(
+                h("p", {
+                    class: "frete-msg",
+                    text: `Não conseguimos consultar o frete agora. Vamos usar o frete padrão de ${money(fixed)}.`
+                })
+            );
+
+            renderSummary();
+            return;
+        }
+
         let text = "Não foi possível calcular o frete agora.";
 
         try {
@@ -715,6 +732,22 @@ async function quoteShipping(cep) {
             )
         );
     });
+}
+
+// Mensagem no lugar das opções de frete, antes de a cliente digitar o CEP
+function showFreightHint() {
+    const box = $("#co-frete");
+
+    if (!box) return;
+
+    if (settings.frete?.modo !== "superfrete" || state.entrega === "retirada") {
+        box.hidden = true;
+        return;
+    }
+
+    box.hidden = false;
+    box.innerHTML = "";
+    box.append(h("p", { class: "frete-msg", text: "Digite o CEP acima para ver as opções de frete." }));
 }
 
 // ----- Retirada no local -----
@@ -787,6 +820,7 @@ function applyDeliveryMode() {
         const digits = ($("#co-cep")?.value || "").replace(/\D/g, "");
 
         if (digits.length === 8) quoteShipping(digits);
+        else showFreightHint();
     }
 
     renderSummary();
@@ -1051,7 +1085,7 @@ function buildCheckout() {
             if (settings.frete?.modo === "superfrete") {
                 quoteRun++;
                 state.frete = null;
-                $("#co-frete").hidden = true;
+                showFreightHint();
                 renderSummary();
             }
             return;
@@ -1081,6 +1115,7 @@ function buildCheckout() {
     $("#co-cidade").addEventListener("input", updateDelivery);
 
     updateDelivery();
+    showFreightHint();
 
     if (cep.value.replace(/\D/g, "").length === 8) {
         quoteShipping(cep.value.replace(/\D/g, ""));

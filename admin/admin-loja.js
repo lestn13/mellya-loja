@@ -1264,7 +1264,8 @@ const DEFAULTS = {
   imagens: { logo: "", hero_fundo: "", hero_fundo_mobile: "", hero_esq: "", hero_dir: "" },
   layout: {
     logo_altura: 64, hero_altura: 460, sobre_altura: 60, colunas: 4, mostrar_faixa: true,
-    mobile_menu: "linha", mobile_logo_altura: 46, mobile_hero_altura: 300, mobile_colunas: 2, mobile_esconder_faixa: false
+    mobile_menu: "linha", mobile_logo_altura: 46, mobile_hero_altura: 300, mobile_colunas: 2, mobile_esconder_faixa: false,
+    mobile_texto: 100, mobile_botoes: 100, mobile_foto_cartao: "quadrada", mobile_foto_produto: "quadrada", mobile_espaco: 65
   },
   retirada: {
     ativa: false,
@@ -1295,6 +1296,7 @@ const DEFAULTS = {
   avaliacoes: { ativo: true, aprovacao_automatica: false },
   loja: { url: "" },
   frete: {
+    plano_b: false,
     modo: "fixo",
     cep_origem: "",
     peso_base_g: 50,
@@ -1440,6 +1442,7 @@ const GRUPOS_CONFIG = [
     ajuda: "Modo 'fixo': um valor único para todas. Modo 'superfrete': calcula pelo CEP da cliente com o SuperFrete (precisa da função calcular-frete e do token no Supabase).",
     campos: [
       { path: "frete.modo", label: "Como calcular o frete", tipo: "select", opcoes: ["fixo", "superfrete"] },
+      { path: "frete.plano_b", label: "Plano B: se o SuperFrete falhar, cobrar o frete fixo abaixo (em vez de bloquear a compra)", tipo: "checkbox", wide: true },
       { path: "pagamento.frete_fixo", label: "Valor do frete fixo (R$)", tipo: "number", min: 0, step: 0.01, dica: "Só no modo fixo. 0 = frete grátis." },
       { path: "pagamento.frete_gratis_acima", label: "Frete grátis em compras acima de (R$)", tipo: "number", min: 0, step: 0.01, dica: "0 = desligado. Vale nos dois modos." }
     ]
@@ -1504,6 +1507,8 @@ async function loadSettings() {
 
 // Cria um campo do formulário e registra como ler o valor dele
 function renderField(campo, value, getters) {
+  if (campo.tipo === "midias") return renderMidiasField(campo, value, getters);
+
   const wrap = h("label", { class: `ad-field${campo.wide ? " wide" : ""}` });
   const label = h("span", { text: campo.label });
 
@@ -1569,8 +1574,8 @@ function renderField(campo, value, getters) {
     const allowVideo = Boolean(campo.video);
 
     const accept = allowVideo
-      ? "image/jpeg,image/png,image/webp,video/mp4,video/webm"
-      : "image/jpeg,image/png,image/webp";
+      ? "image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime,video/ogg,video/x-m4v,video/3gpp"
+      : "image/jpeg,image/png,image/webp,image/gif,image/avif";
 
     const preview = h("img", { class: "ad-img-preview", alt: "" });
     const previewVideo = h("video", { class: "ad-img-preview", muted: true, playsinline: true });
@@ -1607,11 +1612,11 @@ function renderField(campo, value, getters) {
       if (!file) return;
 
       const isVideoFile = file.type.startsWith("video/");
-      const okImage = ["image/jpeg", "image/png", "image/webp"].includes(file.type);
-      const okVideo = allowVideo && ["video/mp4", "video/webm"].includes(file.type);
+      const okImage = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"].includes(file.type);
+      const okVideo = allowVideo && ["video/mp4", "video/webm", "video/quicktime", "video/ogg", "video/x-m4v", "video/3gpp"].includes(file.type);
 
       if (!okImage && !okVideo) {
-        toast(allowVideo ? "Use foto JPG/PNG/WEBP ou vídeo MP4/WEBM." : "Use uma imagem JPG, PNG ou WEBP.", false);
+        toast(allowVideo ? "Use foto (JPG, PNG, WEBP, GIF) ou vídeo (MP4, WEBM, MOV)." : "Use uma imagem JPG, PNG, WEBP ou GIF.", false);
         fileInput.value = "";
         return;
       }
@@ -1786,6 +1791,160 @@ document.querySelectorAll("[data-go]").forEach(button => hook(button, button.dat
 supabase.auth.onAuthStateChange((event, session) => {
   if (session) setTimeout(loadStats, 0);
 });
+
+
+// ------------------------------------------
+// CAMPO "VÁRIAS FOTOS E VÍDEOS" (galeria)
+// ------------------------------------------
+const midiasStyle = document.createElement("style");
+
+midiasStyle.textContent = `
+.ad-midias { display:grid; grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)); gap:10px; margin-bottom:10px; }
+.ad-midia { position:relative; border:1px solid #E5DCD4; border-radius:8px; overflow:hidden; background:#FAF8F5; }
+.ad-midia img, .ad-midia video { width:100%; height:92px; object-fit:cover; display:block; }
+.ad-midia .embed { height:92px; display:flex; align-items:center; justify-content:center; text-align:center; font-size:11px; padding:6px; color:#350C0D; }
+.ad-midia-btns { display:flex; }
+.ad-midia-btns button { flex:1; border:0; padding:7px 0; background:#F4EEE5; color:#350C0D; cursor:pointer; font-size:12px; }
+.ad-midia-btns .del { background:#F8E8E8; color:#A52A2A; }
+`;
+
+document.head.appendChild(midiasStyle);
+
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"];
+const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime", "video/ogg", "video/x-m4v", "video/3gpp"];
+const VIDEO_EXT = { mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", m4v: "video/x-m4v", ogv: "video/ogg", ogg: "video/ogg", "3gp": "video/3gpp" };
+const isEmbedLink = (url) => /^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be|vimeo\.com)\//i.test(String(url || ""));
+const isVideoLink = (url) => /\.(mp4|webm|mov|m4v|ogv|ogg|3gp)(\?.*)?$/i.test(String(url || ""));
+
+function renderMidiasField(campo, value, getters) {
+  const items = (Array.isArray(value) ? value : []).map(url => ({ url }));
+  const MAX = 24;
+
+  const wrap = h("div", { class: "ad-field wide" }, h("span", { text: campo.label }));
+  const list = h("div", { class: "ad-midias" });
+
+  const fileInput = h("input", {
+    type: "file",
+    multiple: true,
+    accept: "image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime,video/ogg,video/x-m4v,video/3gpp"
+  });
+
+  const linkInput = h("input", { type: "text", placeholder: "ou cole o link de um vídeo do YouTube ou Vimeo" });
+  const linkButton = h("button", { class: "ad-btn ad-btn-ghost ad-btn-small", type: "button", text: "Adicionar link" });
+
+  function thumb(item) {
+    if (item.file) {
+      return item.type.startsWith("video/")
+        ? h("video", { src: item.preview, muted: true, preload: "metadata", playsinline: true })
+        : h("img", { src: item.preview, alt: "" });
+    }
+
+    if (isEmbedLink(item.url)) return h("div", { class: "embed", text: "▶ Vídeo (YouTube/Vimeo)" });
+    if (isVideoLink(item.url)) return h("video", { src: item.url, muted: true, preload: "metadata", playsinline: true });
+
+    return h("img", { src: item.url, alt: "" });
+  }
+
+  function draw() {
+    list.innerHTML = "";
+
+    items.forEach((item, index) => {
+      const left = h("button", { type: "button", text: "◀", disabled: index === 0 });
+      const right = h("button", { type: "button", text: "▶", disabled: index === items.length - 1 });
+      const del = h("button", { type: "button", class: "del", text: "✕" });
+
+      left.addEventListener("click", () => { [items[index - 1], items[index]] = [items[index], items[index - 1]]; draw(); });
+      right.addEventListener("click", () => { [items[index + 1], items[index]] = [items[index], items[index + 1]]; draw(); });
+      del.addEventListener("click", () => {
+        if (item.preview) URL.revokeObjectURL(item.preview);
+        items.splice(index, 1);
+        draw();
+      });
+
+      list.append(h("div", { class: "ad-midia" }, thumb(item), h("div", { class: "ad-midia-btns" }, left, del, right)));
+    });
+  }
+
+  fileInput.addEventListener("change", () => {
+    for (const file of Array.from(fileInput.files)) {
+      if (items.length >= MAX) {
+        toast(`No máximo ${MAX} itens por galeria.`, false);
+        break;
+      }
+
+      const ext = (file.name.split(".").pop() || "").toLowerCase();
+      const type = file.type || VIDEO_EXT[ext] || "";
+      const isVideoFile = VIDEO_TYPES.includes(type);
+
+      if (!IMAGE_TYPES.includes(type) && !isVideoFile) {
+        toast(`"${file.name}": use foto (JPG, PNG, WEBP, GIF) ou vídeo (MP4, WEBM, MOV).`, false);
+        continue;
+      }
+
+      if (file.size > (isVideoFile ? 50 : 8) * 1024 * 1024) {
+        toast(`"${file.name}" passa de ${isVideoFile ? 50 : 8} MB. Para vídeos grandes, use o link do YouTube.`, false);
+        continue;
+      }
+
+      items.push({ file, type, preview: URL.createObjectURL(file), url: "" });
+    }
+
+    fileInput.value = "";
+    draw();
+  });
+
+  linkButton.addEventListener("click", () => {
+    const link = linkInput.value.trim();
+
+    if (!isEmbedLink(link)) {
+      toast("Cole um link do YouTube ou do Vimeo.", false);
+      return;
+    }
+
+    items.push({ url: link });
+    linkInput.value = "";
+    draw();
+  });
+
+  getters[campo.path] = async () => {
+    const urls = [];
+
+    for (const item of items) {
+      if (!item.file) {
+        urls.push(item.url);
+        continue;
+      }
+
+      const safeName = item.file.name
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9._-]/g, "-");
+
+      const filePath = `site/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${safeName}`;
+
+      const { error } = await supabase.storage
+        .from("produtos")
+        .upload(filePath, item.file, { upsert: false, contentType: item.type });
+
+      if (error) throw error;
+
+      urls.push(supabase.storage.from("produtos").getPublicUrl(filePath).data.publicUrl);
+    }
+
+    return urls;
+  };
+
+  draw();
+
+  wrap.append(
+    list,
+    h("div", { class: "ad-inline" }, fileInput),
+    h("div", { class: "ad-inline", style: "margin-top:8px" }, linkInput, linkButton),
+    h("small", { text: "Fotos até 8 MB e vídeos até 50 MB (MP4, WEBM, MOV). Para vídeos maiores, use o link do YouTube ou do Vimeo. Use ◀ ▶ para mudar a ordem." })
+  );
+
+  return wrap;
+}
 
 // Endereço da loja: o que você escreveu em Configurações, ou o que dá para deduzir do painel
 function storeBase(dados) {

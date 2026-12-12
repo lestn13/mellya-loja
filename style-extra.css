@@ -1461,3 +1461,165 @@ a.card-buy {
     cursor: not-allowed;
     text-decoration: line-through;
 }
+
+
+/* ---------- GALERIA DE FOTOS E VÍDEOS ---------- */
+.bloco-galeria {
+    padding-left: 5%;
+    padding-right: 5%;
+}
+
+.galeria-inner {
+    width: var(--g-width, 100%);
+    margin: 0 auto;
+}
+
+.galeria-texto {
+    margin-bottom: 20px;
+    text-align: center;
+}
+
+.galeria-texto p {
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.galeria-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--g-cols, 3), minmax(0, 1fr));
+    gap: var(--g-gap, 12px);
+}
+
+.galeria-grid figure {
+    margin: 0;
+    overflow: hidden;
+    border-radius: var(--g-radius, 0);
+    aspect-ratio: var(--g-ratio, 1 / 1);
+    height: var(--g-height, auto);
+    background: rgba(0, 0, 0, 0.04);
+}
+
+.galeria-grid img,
+.galeria-grid video,
+.galeria-grid iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    object-fit: var(--g-fit, cover);
+}
+
+.galeria-grid.livre figure {
+    aspect-ratio: auto;
+    height: auto;
+}
+
+.galeria-grid.livre img,
+.galeria-grid.livre video {
+    height: auto;
+}
+
+.galeria-grid.livre iframe {
+    aspect-ratio: 16 / 9;
+    height: auto;
+}
+
+.bloco-media iframe,
+.bloco-media-full iframe,
+.bloco-fundo-media iframe {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: 0;
+    display: block;
+}
+
+@media (max-width: 760px) {
+    .galeria-grid {
+        grid-template-columns: repeat(var(--g-cols-m, 2), minmax(0, 1fr));
+    }
+}
+
+/* ---------- CELULAR: TAMANHO DAS LETRAS, DOS BOTÕES E DAS FOTOS ---------- */
+@media (max-width: 760px) {
+    /* letras */
+    .announcement { font-size: calc(10px * var(--ms, 1)); }
+    .navigation > a,
+    .nav-dropdown-button,
+    .nav-button { font-size: calc(11px * var(--ms, 1)); }
+    .collections-options button { font-size: calc(12px * var(--ms, 1)); }
+    .section-heading span { font-size: calc(11px * var(--ms, 1)); }
+    .section-heading h2 { font-size: calc(34px * var(--ms, 1)); }
+    .section-heading p { font-size: calc(13px * var(--ms, 1)); }
+    .store-product-info h3 { font-size: calc(19px * var(--ms, 1)); }
+    .store-product-price { font-size: calc(14px * var(--ms, 1)); }
+    .pp-info h1 { font-size: calc(32px * var(--ms, 1)); }
+    .pm-price { font-size: calc(20px * var(--ms, 1)); }
+    .pm-category,
+    .pm-label { font-size: calc(10px * var(--ms, 1)); }
+    .pp-stock { font-size: calc(12px * var(--ms, 1)); }
+    .pm-sizes button,
+    .pm-colors button { font-size: calc(12px * var(--ms, 1)); }
+    .pp-section h3 { font-size: calc(24px * var(--ms, 1)); }
+    .pp-section p,
+    .pm-description,
+    .rv-text { font-size: calc(13px * var(--ms, 1)); }
+    .bloco-texto h2 { font-size: calc(30px * var(--ms, 1)); }
+    .bloco-texto p { font-size: calc(14px * var(--ms, 1)); }
+    .cupom-flutuante .cp-title { font-size: calc(24px * var(--ms, 1)); }
+    footer h2 { font-size: calc(42px * var(--ms, 1)); }
+    footer p { font-size: calc(11px * var(--ms, 1)); }
+
+    /* botões */
+    .header-actions svg {
+        width: calc(23px * var(--mb, 1));
+        height: calc(23px * var(--mb, 1));
+    }
+
+    .menu-toggle {
+        width: calc(42px * var(--mb, 1));
+        height: calc(42px * var(--mb, 1));
+    }
+
+    .chat-fab {
+        width: calc(58px * var(--mb, 1));
+        height: calc(58px * var(--mb, 1));
+    }
+
+    .chat-fab svg {
+        width: calc(26px * var(--mb, 1));
+        height: calc(26px * var(--mb, 1));
+    }
+
+    .primary-button,
+    .btn-primary,
+    .btn-outline {
+        padding: calc(15px * var(--mb, 1)) calc(24px * var(--mb, 1));
+        font-size: calc(10px * var(--mb, 1));
+    }
+
+    .card-buy {
+        padding: calc(12px * var(--mb, 1));
+        font-size: calc(10px * var(--mb, 1));
+    }
+
+    .pm-buy,
+    .pm-add {
+        padding: calc(16px * var(--mb, 1)) calc(24px * var(--mb, 1));
+        font-size: calc(10px * var(--mb, 1));
+    }
+
+    .card-heart {
+        width: calc(36px * var(--mb, 1));
+        height: calc(36px * var(--mb, 1));
+    }
+
+    /* fotos */
+    .card-media img,
+    .store-product-placeholder { aspect-ratio: var(--m-card-ratio, 1 / 1); }
+    .pp-stage { aspect-ratio: var(--m-prod-ratio, 1 / 1); }
+
+    .products {
+        padding-top: var(--m-space, 65px);
+        padding-bottom: var(--m-space, 65px);
+    }
+}

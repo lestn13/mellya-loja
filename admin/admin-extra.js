@@ -591,6 +591,7 @@ const CAMPOS_BLOCO = [
     label: "Estilo do bloco",
     tipo: "select",
     opcoes: [
+      { valor: "galeria", rotulo: "Galeria: várias fotos e vídeos em grade ou em linha" },
       { valor: "lado", rotulo: "Foto/vídeo ao lado do texto" },
       { valor: "fundo", rotulo: "Foto/vídeo de fundo com texto por cima" },
       { valor: "midia", rotulo: "Só foto/vídeo, em tela cheia" },
@@ -599,7 +600,37 @@ const CAMPOS_BLOCO = [
   },
   { path: "titulo", label: "Título", tipo: "text" },
   { path: "texto", label: "Texto", tipo: "textarea", wide: true },
-  { path: "midia", label: "Foto ou vídeo", tipo: "image", video: true },
+  { path: "midia", label: "Foto ou vídeo (para os estilos de 1 foto/vídeo)", tipo: "image", video: true },
+  { path: "video_link", label: "Ou link de vídeo do YouTube/Vimeo (vale no lugar da foto/vídeo enviado)", tipo: "text", wide: true },
+  { path: "itens", label: "GALERIA: fotos e vídeos (só no estilo Galeria)", tipo: "midias", wide: true },
+  { path: "colunas", label: "Galeria: fotos por linha no computador", tipo: "select", opcoes: ["1", "2", "3", "4", "5", "6"] },
+  { path: "colunas_celular", label: "Galeria: fotos por linha no celular", tipo: "select", opcoes: ["1", "2", "3"] },
+  {
+    path: "proporcao",
+    label: "Galeria: formato de cada foto",
+    tipo: "select",
+    opcoes: [
+      { valor: "quadrada", rotulo: "Quadrada" },
+      { valor: "retrato", rotulo: "Em pé (4:5)" },
+      { valor: "paisagem", rotulo: "Deitada (4:3)" },
+      { valor: "panoramica", rotulo: "Larga (16:9)" },
+      { valor: "original", rotulo: "Tamanho original de cada foto" }
+    ]
+  },
+  { path: "altura_px", label: "Galeria: altura fixa de cada foto (px, 0 = usar o formato)", tipo: "number", min: 0, max: 1200 },
+  { path: "largura_pct", label: "Galeria: largura na página (%)", tipo: "number", min: 20, max: 100 },
+  { path: "espaco", label: "Galeria: espaço entre as fotos (px)", tipo: "number", min: 0, max: 60 },
+  { path: "cantos", label: "Galeria: cantos arredondados (px)", tipo: "number", min: 0, max: 60 },
+  {
+    path: "encaixe",
+    label: "Galeria: como a foto preenche o quadro",
+    tipo: "select",
+    opcoes: [
+      { valor: "cover", rotulo: "Preencher (corta as bordas)" },
+      { valor: "contain", rotulo: "Mostrar inteira (pode sobrar espaço)" }
+    ]
+  },
+  { path: "pad_v", label: "Galeria: espaço acima e abaixo (px)", tipo: "number", min: 0, max: 200 },
   { path: "botao_texto", label: "Texto do botão (opcional)", tipo: "text" },
   { path: "botao_link", label: "Link do botão", tipo: "text", dica: "Ex.: #produtos ou https://..." },
   { path: "cor_fundo", label: "Cor do fundo", tipo: "color" },
@@ -618,6 +649,37 @@ const CAMPOS_BLOCO = [
     opcoes: [{ valor: "esquerda", rotulo: "Esquerda" }, { valor: "direita", rotulo: "Direita" }]
   }
 ];
+
+function newGallery() {
+  return {
+    id: "g" + Date.now(),
+    tipo: "bloco",
+    label: "Galeria de fotos",
+    visivel: true,
+    layout: "galeria",
+    titulo: "",
+    texto: "",
+    itens: [],
+    colunas: 3,
+    colunas_celular: 2,
+    proporcao: "quadrada",
+    altura_px: 0,
+    largura_pct: 100,
+    espaco: 12,
+    cantos: 0,
+    encaixe: "cover",
+    pad_v: 40,
+    midia: "",
+    video_link: "",
+    botao_texto: "",
+    botao_link: "",
+    cor_fundo: "#FFFFFF",
+    cor_texto: "#350C0D",
+    altura: 0,
+    alinhamento: "centro",
+    lado_midia: "esquerda"
+  };
+}
 
 function newBlock() {
   return {
@@ -699,6 +761,19 @@ async function renderBlocos() {
     }
   });
 
+  const addGallery = h("button", { class: "ad-btn ad-btn-primary", type: "button", text: "+ Galeria de fotos/vídeos logo abaixo do banner" });
+
+  addGallery.addEventListener("click", () => {
+    const block = newGallery();
+    const bannerIndex = sections.findIndex(item => item.id === "banner");
+
+    sections.splice(bannerIndex >= 0 ? bannerIndex + 1 : 0, 0, block);
+    buildEditor(block);
+    list.draw();
+
+    editors.get(block.id).card.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+
   const addButton = h("button", { class: "ad-btn ad-btn-ghost", type: "button", text: "+ Novo bloco de foto/vídeo e texto" });
 
   addButton.addEventListener("click", () => {
@@ -758,7 +833,7 @@ async function renderBlocos() {
         h("h3", { text: "Ordem da página inicial" }),
         h("p", { class: "ad-help", text: "De cima para baixo, como aparece na loja. Use ▲ ▼ para mudar de lugar e 'Mostrar' para esconder uma seção." }),
         list.box,
-        h("div", { style: "margin-top:14px" }, addButton)
+        h("div", { class: "ad-inline", style: "margin-top:14px" }, addGallery, addButton)
       ),
       editorsBox
     ),
@@ -970,6 +1045,37 @@ const GRUPOS_CELULAR = [
         ]
       },
       { path: "layout.mobile_esconder_faixa", label: "Esconder a faixa do topo no celular", tipo: "checkbox" }
+    ]
+  },
+  {
+    titulo: "Letras, botões e fotos no celular",
+    ajuda: "Deixe tudo como está (100%) ou ajuste: letras maiores para ler melhor, botões menores para não ocupar a tela, fotos mais altas ou mais baixas.",
+    campos: [
+      { path: "layout.mobile_texto", label: "Tamanho das letras (%)", tipo: "number", min: 60, max: 160, dica: "100 = normal. 120 = letras maiores. 85 = menores." },
+      { path: "layout.mobile_botoes", label: "Tamanho dos botões e ícones (%)", tipo: "number", min: 60, max: 150, dica: "100 = normal. 80 = botões menores." },
+      {
+        path: "layout.mobile_foto_cartao",
+        label: "Formato das fotos na lista de joias",
+        tipo: "select",
+        opcoes: [
+          { valor: "quadrada", rotulo: "Quadrada" },
+          { valor: "retrato", rotulo: "Em pé (4:5)" },
+          { valor: "paisagem", rotulo: "Deitada (4:3)" },
+          { valor: "panoramica", rotulo: "Larga (16:9)" }
+        ]
+      },
+      {
+        path: "layout.mobile_foto_produto",
+        label: "Formato da foto principal na página da joia",
+        tipo: "select",
+        opcoes: [
+          { valor: "quadrada", rotulo: "Quadrada" },
+          { valor: "retrato", rotulo: "Em pé (4:5)" },
+          { valor: "paisagem", rotulo: "Deitada (4:3)" },
+          { valor: "panoramica", rotulo: "Larga (16:9)" }
+        ]
+      },
+      { path: "layout.mobile_espaco", label: "Espaço acima e abaixo da vitrine (px)", tipo: "number", min: 10, max: 120 }
     ]
   },
   {

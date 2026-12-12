@@ -12,7 +12,7 @@ const productsList = document.getElementById("products-list");
 const MAX_IMAGES = 8;
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const VIDEO_TYPES = ["video/mp4", "video/webm"];
+const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime", "video/ogg", "video/x-m4v", "video/3gpp"];
 const MAX_VIDEO_SIZE = 50 * 1024 * 1024; // 50 MB
 
 const isVideoUrl = (url) => /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(String(url || ""));
@@ -448,9 +448,9 @@ productModal.innerHTML = `
 
       <label for="product-images">Galeria de fotos e vídeos</label>
       <input id="product-images" type="file" multiple
-        accept="image/jpeg,image/png,image/webp,video/mp4,video/webm">
+        accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,video/ogg,video/x-m4v,video/3gpp">
       <p class="form-hint">
-        Até ${MAX_IMAGES} arquivos. Fotos: JPG, PNG ou WEBP (máximo 5 MB). Vídeos: MP4 ou WEBM (máximo 50 MB).
+        Até ${MAX_IMAGES} arquivos. Fotos: JPG, PNG ou WEBP (máximo 5 MB). Vídeos: MP4, WEBM ou MOV (máximo 50 MB).
         A primeira FOTO é a capa da loja. Use ◀ ▶ para mudar a ordem e ✕ para remover.
       </p>
 

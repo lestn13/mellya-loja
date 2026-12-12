@@ -86,6 +86,11 @@ export const DEFAULTS = {
         mobile_hero_altura: 300,
         mobile_colunas: 2,
         mobile_esconder_faixa: false,
+        mobile_texto: 100,
+        mobile_botoes: 100,
+        mobile_foto_cartao: "quadrada",
+        mobile_foto_produto: "quadrada",
+        mobile_espaco: 65,
         menu: MENU_PADRAO,
         icones: ICONES_PADRAO,
         secoes: SECOES_PADRAO
@@ -125,6 +130,7 @@ export const DEFAULTS = {
         ceps: ""
     },
     frete: {
+        plano_b: false,
         modo: "fixo",
         cep_origem: "",
         peso_base_g: 50,
@@ -281,6 +287,15 @@ export function applySettings() {
     root.setProperty("--m-logo-height", `${Number(s.layout.mobile_logo_altura) || 46}px`);
     root.setProperty("--m-hero-height", `${Number(s.layout.mobile_hero_altura) || 300}px`);
     root.setProperty("--m-cols", String(Number(s.layout.mobile_colunas) === 1 ? 1 : 2));
+
+    // Celular: tamanho das letras, dos botões e das fotos
+    const ratios = { quadrada: "1 / 1", retrato: "4 / 5", paisagem: "4 / 3", panoramica: "16 / 9" };
+
+    root.setProperty("--ms", String((Number(s.layout.mobile_texto) || 100) / 100));
+    root.setProperty("--mb", String((Number(s.layout.mobile_botoes) || 100) / 100));
+    root.setProperty("--m-card-ratio", ratios[s.layout.mobile_foto_cartao] || "1 / 1");
+    root.setProperty("--m-prod-ratio", ratios[s.layout.mobile_foto_produto] || "1 / 1");
+    root.setProperty("--m-space", `${Number(s.layout.mobile_espaco) || 65}px`);
 
     // Textos simples
     document.querySelectorAll("[data-conf]").forEach(node => {

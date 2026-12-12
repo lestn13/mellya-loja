@@ -30,7 +30,7 @@ export const $ = (selector, root = document) => root.querySelector(selector);
 
 // Detecta se o endereço é de um vídeo
 export const isVideo = (url) =>
-    /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(String(url || ""));
+    /\.(mp4|webm|mov|m4v|ogv|ogg|3gp)(\?.*)?$/i.test(String(url || ""));
 
 // Aceita só links seguros (nunca "javascript:")
 export function safeUrl(url) {
@@ -49,8 +49,40 @@ export function safeUrl(url) {
 export const safeColor = (value, fallback = "") =>
     /^#[0-9a-f]{3,8}$/i.test(String(value || "").trim()) ? value.trim() : fallback;
 
-// Cria <img> ou <video> conforme o arquivo
+// Link de vídeo do YouTube ou Vimeo -> endereço para "embutir" na página
+export function embedUrl(url) {
+    const value = String(url || "").trim();
+
+    let match =
+        value.match(/^https?:\/\/(?:www\.|m\.)?youtube\.com\/watch\?(?:.*&)?v=([\w-]{11})/i) ||
+        value.match(/^https?:\/\/youtu\.be\/([\w-]{11})/i) ||
+        value.match(/^https?:\/\/(?:www\.)?youtube\.com\/(?:embed|shorts|live)\/([\w-]{11})/i);
+
+    if (match) return `https://www.youtube.com/embed/${match[1]}`;
+
+    match = value.match(/^https?:\/\/(?:www\.)?vimeo\.com\/(?:.*\/)?(\d+)/i);
+
+    if (match) return `https://player.vimeo.com/video/${match[1]}`;
+
+    return null;
+}
+
+// Cria <img>, <video> ou o player do YouTube/Vimeo conforme o arquivo ou link
 export function mediaEl(url, { alt = "", controls = false, autoplay = false } = {}) {
+    const embed = embedUrl(url);
+
+    if (embed) {
+        const frame = document.createElement("iframe");
+
+        frame.src = embed;
+        frame.title = alt || "Vídeo";
+        frame.loading = "lazy";
+        frame.allow = "accelerometer; encrypted-media; picture-in-picture; fullscreen";
+        frame.allowFullscreen = true;
+
+        return frame;
+    }
+
     if (isVideo(url)) {
         const video = document.createElement("video");
 
