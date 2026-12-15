@@ -1033,8 +1033,8 @@ const GRUPOS_CELULAR = [
           { valor: "botao", rotulo: "Botão ☰ que abre o menu" }
         ]
       },
-      { path: "layout.mobile_logo_altura", label: "Altura da logo no celular (px)", tipo: "number", min: 24, max: 200 },
-      { path: "layout.mobile_hero_altura", label: "Altura do banner no celular (px)", tipo: "number", min: 50, max: 100},
+      { path: "layout.mobile_logo_altura", label: "Altura da logo no celular (px)", tipo: "number", min: 24, max: 100 },
+      { path: "layout.mobile_hero_altura", label: "Altura do banner no celular (px)", tipo: "number", min: 120, max: 700 },
       {
         path: "layout.mobile_colunas",
         label: "Joias por linha no celular",
@@ -1044,6 +1044,8 @@ const GRUPOS_CELULAR = [
           { valor: "2", rotulo: "2 joias por linha" }
         ]
       },
+      { path: "layout.mobile_etiqueta", label: "Tamanho da etiqueta ELEGANCE AND STYLE no celular (%)", tipo: "number", min: 40, max: 130, dica: "100 = normal. 85 = um pouquinho menor. 70 = bem menor." },
+      { path: "layout.mobile_espaco_topo", label: "Espaço entre o banner/fotos e o título \"Nossas joias\" no celular (px)", tipo: "number", min: 0, max: 120, dica: "Menor = título mais perto das fotos." },
       { path: "layout.mobile_esconder_faixa", label: "Esconder a faixa do topo no celular", tipo: "checkbox" }
     ]
   },
@@ -1323,7 +1325,20 @@ async function renderDiagnostico() {
       return;
     }
 
-    shippingResult.append(diagLine(true, "SuperFrete respondeu! Estas são as opções que a cliente vê:"));
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const badIds = data.opcoes.filter(option => !uuid.test(String(option.id)));
+
+    if (badIds.length > 0) {
+      shippingResult.append(
+        diagLine(
+          false,
+          `O SuperFrete respondeu, mas os códigos das opções estão no formato errado (por exemplo "${badIds[0].id}"). Por isso, ao finalizar a compra, aparece "invalid input syntax for type uuid".`,
+          "Troque o código da função calcular-frete pelo arquivo supabase-edge-calcular-frete.ts (Edge Functions → calcular-frete → Code → colar → Deploy). Confira também se você rodou o supabase-parte2.sql (cria a tabela cotacoes_frete)."
+        )
+      );
+    } else {
+      shippingResult.append(diagLine(true, "SuperFrete respondeu e os códigos das opções estão corretos. Estas são as opções que a cliente vê:"));
+    }
 
     data.opcoes.forEach(option => {
       shippingResult.append(
@@ -1556,7 +1571,7 @@ mobileStyle.textContent = `
   .topbar h1 { font-size: 24px !important; }
 
   .admin-profile { display: flex !important; }
-  .admin-profile > div:nth-child(2) { display: none; }
+  .admin-profile > div:not(.profile-circle) { display: none; }
 
   .section-heading {
     flex-direction: column;
@@ -1617,4 +1632,77 @@ document.head.appendChild(mobileStyle);
   });
 
   layout.append(toggle, backdrop);
+})();
+
+
+// ==========================================
+// TAMANHO DAS IMAGENS NO PAINEL (vale só neste aparelho)
+// ==========================================
+const imageSizeStyle = document.createElement("style");
+
+imageSizeStyle.textContent = `
+.ad-imgsize { display:flex; align-items:center; gap:6px; font-size:11px; color:#8B7C79; }
+.ad-imgsize select { padding:6px 8px; border:1px solid #E5DCD4; border-radius:6px; background:#fff; font-size:12px; color:#350C0D; }
+
+body[data-img="p"] .products-list { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)) !important; gap: 12px !important; }
+body[data-img="p"] .product-card img { height: 100px !important; }
+body[data-img="p"] .gallery-item img, body[data-img="p"] .gallery-item video { height: 62px !important; }
+body[data-img="p"] .ad-midia img, body[data-img="p"] .ad-midia video, body[data-img="p"] .ad-midia .embed { height: 60px !important; }
+body[data-img="p"] .ad-img-preview { width: 52px !important; height: 52px !important; }
+body[data-img="p"] .ad-rv-media img { width: 60px !important; height: 60px !important; }
+body[data-img="p"] .ad-rv-media video { width: 130px !important; }
+
+body[data-img="m"] .products-list { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)) !important; }
+body[data-img="m"] .product-card img { height: 150px !important; }
+body[data-img="m"] .gallery-item img, body[data-img="m"] .gallery-item video { height: 80px !important; }
+body[data-img="m"] .ad-midia img, body[data-img="m"] .ad-midia video, body[data-img="m"] .ad-midia .embed { height: 76px !important; }
+body[data-img="m"] .ad-img-preview { width: 68px !important; height: 68px !important; }
+body[data-img="m"] .ad-rv-media img { width: 78px !important; height: 78px !important; }
+body[data-img="m"] .ad-rv-media video { width: 160px !important; }
+`;
+
+document.head.appendChild(imageSizeStyle);
+
+(function setupImageSize() {
+  const profile = document.querySelector(".admin-profile");
+
+  if (!profile) return;
+
+  let saved = null;
+
+  try {
+    saved = localStorage.getItem("admin_img_size");
+  } catch {
+    saved = null;
+  }
+
+  // sem escolha: celular e tablet começam com imagens médias, computador com grandes
+  const initial = saved || (window.innerWidth <= 1100 ? "m" : "g");
+
+  const select = h(
+    "select",
+    { "aria-label": "Tamanho das imagens no painel" },
+    h("option", { value: "p", text: "Pequenas" }),
+    h("option", { value: "m", text: "Médias" }),
+    h("option", { value: "g", text: "Grandes" })
+  );
+
+  const apply = (value) => {
+    document.body.dataset.img = value;
+    select.value = value;
+  };
+
+  select.addEventListener("change", () => {
+    apply(select.value);
+
+    try {
+      localStorage.setItem("admin_img_size", select.value);
+    } catch {
+      // ignora
+    }
+  });
+
+  apply(initial);
+
+  profile.prepend(h("label", { class: "ad-imgsize" }, "Imagens", select));
 })();

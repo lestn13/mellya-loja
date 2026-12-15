@@ -1619,7 +1619,26 @@ a.card-buy {
     .pp-stage { aspect-ratio: var(--m-prod-ratio, 1 / 1); }
 
     .products {
-        padding-top: var(--m-space, 65px);
+        padding-top: var(--m-v-top, 24px);
         padding-bottom: var(--m-space, 65px);
+    }
+
+    /* etiqueta ELEGANCE AND STYLE do primeiro banner */
+    .hero-pill {
+        font-size: calc(9px * var(--m-pill, 0.85));
+        letter-spacing: calc(3px * var(--m-pill, 0.85));
+        padding: calc(10px * var(--m-pill, 0.85)) calc(20px * var(--m-pill, 0.85));
+    }
+}
+
+
+/* ---------- ESPAÇO ENTRE O BANNER/FOTOS E O TÍTULO DA VITRINE (computador e tablet) ---------- */
+.products {
+    padding-top: var(--v-top, 40px);
+}
+
+@media (max-width: 760px) {
+    .products {
+        padding-top: var(--m-v-top, 24px);
     }
 }

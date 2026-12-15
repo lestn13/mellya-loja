@@ -405,11 +405,8 @@ button {
    ========================================== */
 
 .products {
-    padding: 10px 8% 10px;
+    padding: 90px 8%;
     background: var(--products-bg);
-}
-.section-heading {
-    margin-bottom: 20px;
 }
 
 .eyebrow,
@@ -1650,8 +1647,8 @@ footer > span {
 
 @media (max-width: 480px) {
     .products {
-    padding: 20px 5% 40px;
-}
+        padding: 65px 5%;
+    }
 
     .products-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));

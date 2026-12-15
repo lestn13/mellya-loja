@@ -1265,7 +1265,8 @@ const DEFAULTS = {
   layout: {
     logo_altura: 64, hero_altura: 460, sobre_altura: 60, colunas: 4, mostrar_faixa: true,
     mobile_menu: "linha", mobile_logo_altura: 46, mobile_hero_altura: 300, mobile_colunas: 2, mobile_esconder_faixa: false,
-    mobile_texto: 100, mobile_botoes: 100, mobile_foto_cartao: "quadrada", mobile_foto_produto: "quadrada", mobile_espaco: 65
+    mobile_texto: 100, mobile_botoes: 100, mobile_foto_cartao: "quadrada", mobile_foto_produto: "quadrada", mobile_espaco: 65,
+    mobile_etiqueta: 85, mobile_espaco_topo: 24, vitrine_espaco_topo: 40
   },
   retirada: {
     ativa: false,
@@ -1366,6 +1367,7 @@ const GRUPOS_LOJA = [
       { path: "layout.logo_altura", label: "Altura da logo (px)", tipo: "number", min: 30, max: 140 },
       { path: "layout.hero_altura", label: "Altura do banner (px)", tipo: "number", min: 300, max: 900 },
       { path: "layout.colunas", label: "Joias por linha (computador)", tipo: "select", opcoes: ["2", "3", "4", "5"] },
+      { path: "layout.vitrine_espaco_topo", label: "Espaço entre o banner/fotos e o título \"Nossas joias\" (px) — computador e tablet", tipo: "number", min: 0, max: 200, dica: "Menor = o título fica mais perto das fotos. 0 = colado." },
       { path: "layout.mostrar_faixa", label: "Mostrar a faixa do topo", tipo: "checkbox" }
     ]
   }

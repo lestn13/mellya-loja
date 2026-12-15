@@ -618,6 +618,8 @@ function renderSummary() {
 
 let quoteRun = 0;
 
+const QUOTE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 // Consulta o frete (SuperFrete) para o CEP digitado
 async function quoteShipping(cep) {
     const box = $("#co-frete");
@@ -653,7 +655,17 @@ async function quoteShipping(cep) {
 
     box.innerHTML = "";
 
-    if (error || !data || !Array.isArray(data.opcoes) || data.opcoes.length === 0) {
+    if (
+        error ||
+        !data ||
+        !Array.isArray(data.opcoes) ||
+        data.opcoes.length === 0 ||
+        !data.opcoes.every(option => QUOTE_ID.test(String(option.id)))
+    ) {
+        if (data && Array.isArray(data.opcoes) && data.opcoes.length > 0) {
+            console.warn("A função calcular-frete devolveu códigos de opção inválidos. Atualize o código dela.", data.opcoes);
+        }
+
         // Plano B: se você ativou no painel, cobra o frete fixo em vez de travar a compra
         const fixed = Number(settings.pagamento.frete_fixo) || 0;
 

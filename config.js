@@ -91,6 +91,9 @@ export const DEFAULTS = {
         mobile_foto_cartao: "quadrada",
         mobile_foto_produto: "quadrada",
         mobile_espaco: 65,
+        mobile_etiqueta: 85,
+        mobile_espaco_topo: 24,
+        vitrine_espaco_topo: 40,
         menu: MENU_PADRAO,
         icones: ICONES_PADRAO,
         secoes: SECOES_PADRAO
@@ -296,6 +299,14 @@ export function applySettings() {
     root.setProperty("--m-card-ratio", ratios[s.layout.mobile_foto_cartao] || "1 / 1");
     root.setProperty("--m-prod-ratio", ratios[s.layout.mobile_foto_produto] || "1 / 1");
     root.setProperty("--m-space", `${Number(s.layout.mobile_espaco) || 65}px`);
+    root.setProperty("--m-pill", String((Number(s.layout.mobile_etiqueta) || 85) / 100));
+
+    // Espaço entre o banner/fotos e o título "Nossas joias"
+    const topGap = Number(s.layout.vitrine_espaco_topo);
+    const topGapMobile = Number(s.layout.mobile_espaco_topo);
+
+    root.setProperty("--v-top", `${Number.isFinite(topGap) ? Math.max(topGap, 0) : 40}px`);
+    root.setProperty("--m-v-top", `${Number.isFinite(topGapMobile) ? Math.max(topGapMobile, 0) : 24}px`);
 
     // Textos simples
     document.querySelectorAll("[data-conf]").forEach(node => {
