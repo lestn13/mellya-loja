@@ -1283,16 +1283,32 @@ function mercadoPagoBox(numero, email, second = false) {
 
         if (fnError || !data || !data.url) {
             let text = "Não foi possível abrir o pagamento agora. Tente de novo ou fale comigo.";
+            let status = null;
+            let readable = false;
+
+            try {
+                status = fnError.context.status;
+            } catch {
+                status = null;
+            }
 
             try {
                 const body = await fnError.context.json();
 
-                if (body && body.error) text = body.error;
+                if (body && body.error) {
+                    text = body.error;
+                    readable = true;
+                }
             } catch {
                 // mantém a mensagem padrão
             }
 
-            error.textContent = text;
+            console.error("Erro ao abrir o pagamento:", fnError, "código:", status);
+
+            // um código curto ajuda a saber o que aconteceu
+            error.textContent = readable
+                ? text
+                : `${text} (${status ? "código " + status : "sem resposta da função"})`;
             button.disabled = false;
             button.textContent = "Pagar com cartão de crédito ou Pix";
             return;
