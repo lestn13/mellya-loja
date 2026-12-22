@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Mellya | Produto</title>
+
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style-extra.css">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link id="font-Cormorant-Garamond" rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400;1,500&display=swap">
+    <link id="font-Jost" rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600&display=swap">
+</head>
+
+<body>
+
+    <div class="announcement" id="announcement">
+        <span data-conf="textos.faixa">Elegância em cada detalhe. Bem-vinda à Mellya.</span>
+    </div>
+
+    <header class="header" id="site-header">
+
+        <a href="index.html#inicio" class="logo">
+            <img id="site-logo" src="imagens/logo.png" alt="Mellya - Elegance and Style">
+        </a>
+
+        <nav class="navigation" id="site-nav"></nav>
+
+        <div class="header-actions" id="site-actions"></div>
+
+    </header>
+
+    <main class="product-page" id="produto-root">
+        <p class="product-loading">Carregando a joia...</p>
+    </main>
+
+    <footer id="contato">
+        <h2 data-conf="textos.rodape_nome">Mellya</h2>
+        <p data-conf="textos.rodape_slogan">Elegance and Style</p>
+        <div class="footer-links" id="footer-links"></div>
+        <span><span id="admin-secret">©</span> <span id="year"></span> Mellya. Todos os direitos reservados.</span>
+    </footer>
+
+    <script type="module" src="produto.js"></script>
+
+    <script>
+        setTimeout(function () {
+            if (window.__mellyaOk) return;
+
+            var box = document.createElement("div");
+            box.className = "load-error";
+            box.innerHTML =
+                "A página não conseguiu carregar. Abra pelo <strong>Live Server</strong> do VS Code " +
+                "(ou pelo site publicado) e confira se todos os arquivos estão na mesma pasta. " +
+                "Aperte F12 para ver o erro.";
+            document.body.prepend(box);
+        }, 5000);
+    </script>
+
+</body>
+</html>
