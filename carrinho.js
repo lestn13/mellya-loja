@@ -504,8 +504,30 @@ function cleanText(text, max) {
     );
 }
 
+// Arruma a chave Pix para o formato que os bancos exigem
+function normalizePixKey(raw) {
+    const value = String(raw || "").trim();
+
+    // e-mail
+    if (value.includes("@")) return value.toLowerCase();
+
+    // chave aleatória
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) return value.toLowerCase();
+
+    // já começa com + (celular)
+    if (value.startsWith("+")) return "+" + value.replace(/\D/g, "");
+
+    // celular escrito como (71) 99999-9999
+    if (/^\(?\d{2}\)?\s?9?\d{4}[-\s]?\d{4}$/.test(value) && /[()\s]/.test(value)) {
+        return "+55" + value.replace(/\D/g, "");
+    }
+
+    // CPF, CNPJ ou outro: só números
+    return value.replace(/\D/g, "") || value;
+}
+
 function pixPayload({ chave, nome, cidade, valor }) {
-    const account = emv("00", "br.gov.bcb.pix") + emv("01", chave);
+    const account = emv("00", "br.gov.bcb.pix") + emv("01", normalizePixKey(chave));
 
     const payload =
         emv("00", "01") +
@@ -806,6 +828,14 @@ function pickupEligible() {
 function applyDeliveryMode() {
     const pickup = state.entrega === "retirada";
 
+    document.querySelectorAll("#co-form .co-addr-extra").forEach(node => {
+        node.hidden = pickup;
+    });
+
+    const addrTitle = $("#co-addr-title");
+
+    if (addrTitle) addrTitle.textContent = pickup ? "Seu CEP e cidade (para conferir a retirada)" : "Endereço de entrega";
+
     ["#co-rua", "#co-numero", "#co-bairro", "#co-uf"].forEach(id => {
         const field = $(id);
 
@@ -838,51 +868,56 @@ function applyDeliveryMode() {
     renderSummary();
 }
 
-// Mostra ou esconde a pergunta "Como você quer receber?"
+// A pergunta "Como você quer receber?" fica no TOPO do pedido: Correio ou retirada na loja
 function updateDelivery() {
     const box = $("#co-entrega");
 
     if (!box) return;
 
     const cfg = settings.retirada || {};
-    const hasRules = String(cfg.cidades || "").trim() || String(cfg.ceps || "").trim();
-    const cepReady = ($("#co-cep")?.value || "").replace(/\D/g, "").length === 8;
-    const show = Boolean(cfg.ativa) && pickupEligible() && (!hasRules || cepReady);
 
-    if (!show) {
+    if (!cfg.ativa) {
         if (state.entrega === "retirada") {
             state.entrega = "envio";
             applyDeliveryMode();
         }
 
         box.hidden = true;
-        box.innerHTML = "";
-        box.dataset.shown = "";
         return;
     }
 
-    if (box.dataset.shown === "1") return;
+    const hasRules = Boolean(String(cfg.cidades || "").trim() || String(cfg.ceps || "").trim());
+    const cepReady = ($("#co-cep")?.value || "").replace(/\D/g, "").length === 8;
+    const blocked = hasRules && cepReady && !pickupEligible();
 
-    box.dataset.shown = "1";
-    box.hidden = false;
-    box.innerHTML = "";
-    box.append(h("h4", { class: "frete-title", text: "Como você quer receber?" }));
+    if (box.dataset.built !== "1") {
+        box.dataset.built = "1";
+        box.innerHTML = "";
+        box.append(h("h4", { class: "frete-title", text: "Como você quer receber?" }));
 
-    const options = [
-        { value: "envio", title: "Receber em casa (envio)", sub: "O frete é calculado pelo seu CEP", price: "" },
-        { value: "retirada", title: cfg.titulo || "Retirar na loja", sub: cfg.endereco || "Você vem buscar o pedido", price: "Grátis" }
-    ];
-
-    options.forEach(option => {
-        const input = h("input", {
+        const mailInput = h("input", {
             type: "radio",
             name: "co-entrega",
-            value: option.value,
-            checked: state.entrega === option.value
+            value: "envio",
+            checked: state.entrega === "envio"
         });
 
-        input.addEventListener("change", () => {
-            state.entrega = option.value;
+        const pickInput = h("input", {
+            type: "radio",
+            name: "co-entrega",
+            value: "retirada",
+            checked: state.entrega === "retirada"
+        });
+
+        const pickSub = h("small", {});
+
+        mailInput.addEventListener("change", () => {
+            state.entrega = "envio";
+            applyDeliveryMode();
+        });
+
+        pickInput.addEventListener("change", () => {
+            state.entrega = "retirada";
             applyDeliveryMode();
         });
 
@@ -890,12 +925,37 @@ function updateDelivery() {
             h(
                 "label",
                 { class: "frete-option" },
-                input,
-                h("span", { class: "frete-name" }, option.title, h("small", { text: option.sub })),
-                h("strong", { text: option.price })
+                mailInput,
+                h("span", { class: "frete-name" }, "Receber em casa pelo Correio", h("small", { text: "O frete é calculado pelo seu CEP" })),
+                h("strong", { text: "" })
+            ),
+            h(
+                "label",
+                { class: "frete-option" },
+                pickInput,
+                h("span", { class: "frete-name" }, cfg.titulo || "Retirar na loja", pickSub),
+                h("strong", { text: "Grátis" })
             )
         );
-    });
+
+        box._pickInput = pickInput;
+        box._pickSub = pickSub;
+    }
+
+    box.hidden = false;
+
+    box._pickInput.disabled = blocked;
+    box._pickSub.textContent = blocked
+        ? "Não disponível para o seu CEP ou cidade"
+        : hasRules
+            ? `${cfg.endereco ? cfg.endereco + " · " : ""}Disponível só para quem mora perto`
+            : (cfg.endereco || "Você vem buscar o pedido");
+
+    if (blocked && state.entrega === "retirada") {
+        state.entrega = "envio";
+        box.querySelector("input[value=envio]").checked = true;
+        applyDeliveryMode();
+    }
 }
 
 // ----- Formas de pagamento disponíveis (escolhidas no painel) -----
@@ -979,6 +1039,9 @@ function buildCheckout() {
 
     body.innerHTML = `
         <form id="co-form" class="co-form" autocomplete="on">
+            <div id="co-entrega" class="co-frete" hidden></div>
+            <div id="co-retirada-info" hidden></div>
+
             <h3>Seus dados</h3>
             <label class="fld">Nome completo
                 <input id="co-nome" required autocomplete="name">
@@ -992,23 +1055,23 @@ function buildCheckout() {
                 </label>
             </div>
 
-            <h3>Endereço de entrega</h3>
+            <h3 id="co-addr-title">Endereço de entrega</h3>
             <div class="fld-row">
                 <label class="fld">CEP
                     <input id="co-cep" inputmode="numeric" maxlength="9" required autocomplete="postal-code">
                 </label>
-                <label class="fld">Número
+                <label class="fld co-addr-extra">Número
                     <input id="co-numero" required>
                 </label>
             </div>
-            <label class="fld">Rua
+            <label class="fld co-addr-extra">Rua
                 <input id="co-rua" required autocomplete="address-line1">
             </label>
             <div class="fld-row">
-                <label class="fld">Complemento
+                <label class="fld co-addr-extra">Complemento
                     <input id="co-comp">
                 </label>
-                <label class="fld">Bairro
+                <label class="fld co-addr-extra">Bairro
                     <input id="co-bairro" required>
                 </label>
             </div>
@@ -1021,8 +1084,6 @@ function buildCheckout() {
                 </label>
             </div>
 
-            <div id="co-entrega" class="co-frete" hidden></div>
-            <div id="co-retirada-info" hidden></div>
             <div id="co-frete" class="co-frete" hidden></div>
 
             <label class="fld">Observações (opcional)
@@ -1197,6 +1258,11 @@ async function submitOrder(event) {
     const errorBox = $("#co-error");
 
     errorBox.textContent = "";
+
+    if (state.entrega === "retirada" && !pickupEligible()) {
+        errorBox.textContent = "A retirada na loja não está disponível para o seu CEP ou cidade. Escolha receber pelo Correio.";
+        return;
+    }
 
     if (settings.frete?.modo === "superfrete" && state.entrega !== "retirada" && !state.frete) {
         errorBox.textContent = "Digite o CEP e escolha uma opção de frete para continuar.";
@@ -1392,7 +1458,11 @@ async function showConfirmation(order, customer) {
                 h("label", { class: "pix-label", text: "Pix Copia e Cola" }),
                 code,
                 copyButton,
-                h("p", { class: "pix-key", text: `Chave Pix: ${chave}` })
+                h("p", { class: "pix-key", text: `Chave Pix: ${chave}` }),
+                h("p", {
+                    class: "pix-note",
+                    text: "O valor já vem preenchido no código. Confira se continua igual ao total do pedido antes de pagar."
+                })
             )
         );
     } else if (!mpOn) {

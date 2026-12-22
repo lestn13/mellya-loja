@@ -591,7 +591,6 @@ const CAMPOS_BLOCO = [
     label: "Estilo do bloco",
     tipo: "select",
     opcoes: [
-      { valor: "galeria", rotulo: "Galeria: várias fotos e vídeos em grade ou em linha" },
       { valor: "lado", rotulo: "Foto/vídeo ao lado do texto" },
       { valor: "fundo", rotulo: "Foto/vídeo de fundo com texto por cima" },
       { valor: "midia", rotulo: "Só foto/vídeo, em tela cheia" },
@@ -600,37 +599,7 @@ const CAMPOS_BLOCO = [
   },
   { path: "titulo", label: "Título", tipo: "text" },
   { path: "texto", label: "Texto", tipo: "textarea", wide: true },
-  { path: "midia", label: "Foto ou vídeo (para os estilos de 1 foto/vídeo)", tipo: "image", video: true },
-  { path: "video_link", label: "Ou link de vídeo do YouTube/Vimeo (vale no lugar da foto/vídeo enviado)", tipo: "text", wide: true },
-  { path: "itens", label: "GALERIA: fotos e vídeos (só no estilo Galeria)", tipo: "midias", wide: true },
-  { path: "colunas", label: "Galeria: fotos por linha no computador", tipo: "select", opcoes: ["1", "2", "3", "4", "5", "6"] },
-  { path: "colunas_celular", label: "Galeria: fotos por linha no celular", tipo: "select", opcoes: ["1", "2", "3"] },
-  {
-    path: "proporcao",
-    label: "Galeria: formato de cada foto",
-    tipo: "select",
-    opcoes: [
-      { valor: "quadrada", rotulo: "Quadrada" },
-      { valor: "retrato", rotulo: "Em pé (4:5)" },
-      { valor: "paisagem", rotulo: "Deitada (4:3)" },
-      { valor: "panoramica", rotulo: "Larga (16:9)" },
-      { valor: "original", rotulo: "Tamanho original de cada foto" }
-    ]
-  },
-  { path: "altura_px", label: "Galeria: altura fixa de cada foto (px, 0 = usar o formato)", tipo: "number", min: 0, max: 1200 },
-  { path: "largura_pct", label: "Galeria: largura na página (%)", tipo: "number", min: 20, max: 100 },
-  { path: "espaco", label: "Galeria: espaço entre as fotos (px)", tipo: "number", min: 0, max: 60 },
-  { path: "cantos", label: "Galeria: cantos arredondados (px)", tipo: "number", min: 0, max: 60 },
-  {
-    path: "encaixe",
-    label: "Galeria: como a foto preenche o quadro",
-    tipo: "select",
-    opcoes: [
-      { valor: "cover", rotulo: "Preencher (corta as bordas)" },
-      { valor: "contain", rotulo: "Mostrar inteira (pode sobrar espaço)" }
-    ]
-  },
-  { path: "pad_v", label: "Galeria: espaço acima e abaixo (px)", tipo: "number", min: 0, max: 200 },
+  { path: "midia", label: "Foto ou vídeo", tipo: "image", video: true },
   { path: "botao_texto", label: "Texto do botão (opcional)", tipo: "text" },
   { path: "botao_link", label: "Link do botão", tipo: "text", dica: "Ex.: #produtos ou https://..." },
   { path: "cor_fundo", label: "Cor do fundo", tipo: "color" },
@@ -649,37 +618,6 @@ const CAMPOS_BLOCO = [
     opcoes: [{ valor: "esquerda", rotulo: "Esquerda" }, { valor: "direita", rotulo: "Direita" }]
   }
 ];
-
-function newGallery() {
-  return {
-    id: "g" + Date.now(),
-    tipo: "bloco",
-    label: "Galeria de fotos",
-    visivel: true,
-    layout: "galeria",
-    titulo: "",
-    texto: "",
-    itens: [],
-    colunas: 3,
-    colunas_celular: 2,
-    proporcao: "quadrada",
-    altura_px: 0,
-    largura_pct: 100,
-    espaco: 12,
-    cantos: 0,
-    encaixe: "cover",
-    pad_v: 40,
-    midia: "",
-    video_link: "",
-    botao_texto: "",
-    botao_link: "",
-    cor_fundo: "#FFFFFF",
-    cor_texto: "#350C0D",
-    altura: 0,
-    alinhamento: "centro",
-    lado_midia: "esquerda"
-  };
-}
 
 function newBlock() {
   return {
@@ -761,19 +699,6 @@ async function renderBlocos() {
     }
   });
 
-  const addGallery = h("button", { class: "ad-btn ad-btn-primary", type: "button", text: "+ Galeria de fotos/vídeos logo abaixo do banner" });
-
-  addGallery.addEventListener("click", () => {
-    const block = newGallery();
-    const bannerIndex = sections.findIndex(item => item.id === "banner");
-
-    sections.splice(bannerIndex >= 0 ? bannerIndex + 1 : 0, 0, block);
-    buildEditor(block);
-    list.draw();
-
-    editors.get(block.id).card.scrollIntoView({ behavior: "smooth", block: "center" });
-  });
-
   const addButton = h("button", { class: "ad-btn ad-btn-ghost", type: "button", text: "+ Novo bloco de foto/vídeo e texto" });
 
   addButton.addEventListener("click", () => {
@@ -833,7 +758,7 @@ async function renderBlocos() {
         h("h3", { text: "Ordem da página inicial" }),
         h("p", { class: "ad-help", text: "De cima para baixo, como aparece na loja. Use ▲ ▼ para mudar de lugar e 'Mostrar' para esconder uma seção." }),
         list.box,
-        h("div", { class: "ad-inline", style: "margin-top:14px" }, addGallery, addButton)
+        h("div", { style: "margin-top:14px" }, addButton)
       ),
       editorsBox
     ),
@@ -1044,40 +969,7 @@ const GRUPOS_CELULAR = [
           { valor: "2", rotulo: "2 joias por linha" }
         ]
       },
-      { path: "layout.mobile_etiqueta", label: "Tamanho da etiqueta ELEGANCE AND STYLE no celular (%)", tipo: "number", min: 40, max: 130, dica: "100 = normal. 85 = um pouquinho menor. 70 = bem menor." },
-      { path: "layout.mobile_espaco_topo", label: "Espaço entre o banner/fotos e o título \"Nossas joias\" no celular (px)", tipo: "number", min: 0, max: 120, dica: "Menor = título mais perto das fotos." },
       { path: "layout.mobile_esconder_faixa", label: "Esconder a faixa do topo no celular", tipo: "checkbox" }
-    ]
-  },
-  {
-    titulo: "Letras, botões e fotos no celular",
-    ajuda: "Deixe tudo como está (100%) ou ajuste: letras maiores para ler melhor, botões menores para não ocupar a tela, fotos mais altas ou mais baixas.",
-    campos: [
-      { path: "layout.mobile_texto", label: "Tamanho das letras (%)", tipo: "number", min: 60, max: 160, dica: "100 = normal. 120 = letras maiores. 85 = menores." },
-      { path: "layout.mobile_botoes", label: "Tamanho dos botões e ícones (%)", tipo: "number", min: 60, max: 150, dica: "100 = normal. 80 = botões menores." },
-      {
-        path: "layout.mobile_foto_cartao",
-        label: "Formato das fotos na lista de joias",
-        tipo: "select",
-        opcoes: [
-          { valor: "quadrada", rotulo: "Quadrada" },
-          { valor: "retrato", rotulo: "Em pé (4:5)" },
-          { valor: "paisagem", rotulo: "Deitada (4:3)" },
-          { valor: "panoramica", rotulo: "Larga (16:9)" }
-        ]
-      },
-      {
-        path: "layout.mobile_foto_produto",
-        label: "Formato da foto principal na página da joia",
-        tipo: "select",
-        opcoes: [
-          { valor: "quadrada", rotulo: "Quadrada" },
-          { valor: "retrato", rotulo: "Em pé (4:5)" },
-          { valor: "paisagem", rotulo: "Deitada (4:3)" },
-          { valor: "panoramica", rotulo: "Larga (16:9)" }
-        ]
-      },
-      { path: "layout.mobile_espaco", label: "Espaço acima e abaixo da vitrine (px)", tipo: "number", min: 10, max: 120 }
     ]
   },
   {
@@ -1325,20 +1217,7 @@ async function renderDiagnostico() {
       return;
     }
 
-    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    const badIds = data.opcoes.filter(option => !uuid.test(String(option.id)));
-
-    if (badIds.length > 0) {
-      shippingResult.append(
-        diagLine(
-          false,
-          `O SuperFrete respondeu, mas os códigos das opções estão no formato errado (por exemplo "${badIds[0].id}"). Por isso, ao finalizar a compra, aparece "invalid input syntax for type uuid".`,
-          "Troque o código da função calcular-frete pelo arquivo supabase-edge-calcular-frete.ts (Edge Functions → calcular-frete → Code → colar → Deploy). Confira também se você rodou o supabase-parte2.sql (cria a tabela cotacoes_frete)."
-        )
-      );
-    } else {
-      shippingResult.append(diagLine(true, "SuperFrete respondeu e os códigos das opções estão corretos. Estas são as opções que a cliente vê:"));
-    }
+    shippingResult.append(diagLine(true, "SuperFrete respondeu! Estas são as opções que a cliente vê:"));
 
     data.opcoes.forEach(option => {
       shippingResult.append(
@@ -1571,7 +1450,7 @@ mobileStyle.textContent = `
   .topbar h1 { font-size: 24px !important; }
 
   .admin-profile { display: flex !important; }
-  .admin-profile > div:not(.profile-circle) { display: none; }
+  .admin-profile > div:nth-child(2) { display: none; }
 
   .section-heading {
     flex-direction: column;
@@ -1632,77 +1511,4 @@ document.head.appendChild(mobileStyle);
   });
 
   layout.append(toggle, backdrop);
-})();
-
-
-// ==========================================
-// TAMANHO DAS IMAGENS NO PAINEL (vale só neste aparelho)
-// ==========================================
-const imageSizeStyle = document.createElement("style");
-
-imageSizeStyle.textContent = `
-.ad-imgsize { display:flex; align-items:center; gap:6px; font-size:11px; color:#8B7C79; }
-.ad-imgsize select { padding:6px 8px; border:1px solid #E5DCD4; border-radius:6px; background:#fff; font-size:12px; color:#350C0D; }
-
-body[data-img="p"] .products-list { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)) !important; gap: 12px !important; }
-body[data-img="p"] .product-card img { height: 100px !important; }
-body[data-img="p"] .gallery-item img, body[data-img="p"] .gallery-item video { height: 62px !important; }
-body[data-img="p"] .ad-midia img, body[data-img="p"] .ad-midia video, body[data-img="p"] .ad-midia .embed { height: 60px !important; }
-body[data-img="p"] .ad-img-preview { width: 52px !important; height: 52px !important; }
-body[data-img="p"] .ad-rv-media img { width: 60px !important; height: 60px !important; }
-body[data-img="p"] .ad-rv-media video { width: 130px !important; }
-
-body[data-img="m"] .products-list { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)) !important; }
-body[data-img="m"] .product-card img { height: 150px !important; }
-body[data-img="m"] .gallery-item img, body[data-img="m"] .gallery-item video { height: 80px !important; }
-body[data-img="m"] .ad-midia img, body[data-img="m"] .ad-midia video, body[data-img="m"] .ad-midia .embed { height: 76px !important; }
-body[data-img="m"] .ad-img-preview { width: 68px !important; height: 68px !important; }
-body[data-img="m"] .ad-rv-media img { width: 78px !important; height: 78px !important; }
-body[data-img="m"] .ad-rv-media video { width: 160px !important; }
-`;
-
-document.head.appendChild(imageSizeStyle);
-
-(function setupImageSize() {
-  const profile = document.querySelector(".admin-profile");
-
-  if (!profile) return;
-
-  let saved = null;
-
-  try {
-    saved = localStorage.getItem("admin_img_size");
-  } catch {
-    saved = null;
-  }
-
-  // sem escolha: celular e tablet começam com imagens médias, computador com grandes
-  const initial = saved || (window.innerWidth <= 1100 ? "m" : "g");
-
-  const select = h(
-    "select",
-    { "aria-label": "Tamanho das imagens no painel" },
-    h("option", { value: "p", text: "Pequenas" }),
-    h("option", { value: "m", text: "Médias" }),
-    h("option", { value: "g", text: "Grandes" })
-  );
-
-  const apply = (value) => {
-    document.body.dataset.img = value;
-    select.value = value;
-  };
-
-  select.addEventListener("change", () => {
-    apply(select.value);
-
-    try {
-      localStorage.setItem("admin_img_size", select.value);
-    } catch {
-      // ignora
-    }
-  });
-
-  apply(initial);
-
-  profile.prepend(h("label", { class: "ad-imgsize" }, "Imagens", select));
 })();

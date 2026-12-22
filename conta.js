@@ -20,6 +20,7 @@ let panel = null;
 let session = null;
 let profile = null;
 let syncTimer = null;
+let mergedOnce = false; // junta sacola e favoritos da conta só na primeira vez por visita
 let view = "auth";
 let authTab = "entrar";
 
@@ -94,7 +95,7 @@ function scheduleSync() {
     if (!session || !profile) return;
 
     clearTimeout(syncTimer);
-    syncTimer = setTimeout(pushState, 1200);
+    syncTimer = setTimeout(pushState, 600);
 }
 
 document.addEventListener("favoritos:mudou", scheduleSync);
@@ -120,23 +121,29 @@ async function loadProfile() {
         sacola: []
     };
 
-    // Favoritos: junta os do aparelho com os da conta
-    const localFavs = read(FAV_KEY).map(String);
-    const remoteFavs = Array.isArray(profile.favoritos) ? profile.favoritos.map(String) : [];
-    const mergedFavs = [...new Set([...remoteFavs, ...localFavs])];
+    // Só na PRIMEIRA vez em cada visita: traz da conta o que este aparelho ainda não tem.
+    // (Depois disso, o que você tira da sacola ou dos favoritos sai de verdade.)
+    if (!mergedOnce) {
+        mergedOnce = true;
 
-    if (mergedFavs.length !== localFavs.length) {
-        write(FAV_KEY, mergedFavs);
-        document.dispatchEvent(new CustomEvent("favoritos:mudou"));
-    }
+        // Favoritos: junta os do aparelho com os da conta
+        const localFavs = read(FAV_KEY).map(String);
+        const remoteFavs = Array.isArray(profile.favoritos) ? profile.favoritos.map(String) : [];
+        const mergedFavs = [...new Set([...remoteFavs, ...localFavs])];
 
-    // Sacola: se este aparelho está vazio, traz a da conta
-    const localCart = read(CART_KEY);
-    const remoteCart = Array.isArray(profile.sacola) ? profile.sacola : [];
+        if (mergedFavs.length !== localFavs.length) {
+            write(FAV_KEY, mergedFavs);
+            document.dispatchEvent(new CustomEvent("favoritos:mudou"));
+        }
 
-    if (localCart.length === 0 && remoteCart.length > 0) {
-        write(CART_KEY, remoteCart);
-        document.dispatchEvent(new CustomEvent("sacola:recarregar"));
+        // Sacola: se este aparelho está vazio, traz a da conta
+        const localCart = read(CART_KEY);
+        const remoteCart = Array.isArray(profile.sacola) ? profile.sacola : [];
+
+        if (localCart.length === 0 && remoteCart.length > 0) {
+            write(CART_KEY, remoteCart);
+            document.dispatchEvent(new CustomEvent("sacola:recarregar"));
+        }
     }
 
     savePerfilLocal();
@@ -573,6 +580,7 @@ supabase.auth.onAuthStateChange((event, newSession) => {
             await loadProfile();
         } else if (event === "SIGNED_OUT") {
             profile = null;
+            mergedOnce = false;
 
             try {
                 localStorage.removeItem(PERFIL_KEY);
